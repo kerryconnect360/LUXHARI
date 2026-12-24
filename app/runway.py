@@ -109,4 +109,4 @@ def runway_urls(app) -> list[str]:
             if not _download_started:
                 _download_started = True
                 threading.Thread(target=_download_all, args=(folder,), daemon=True, name="luxhari-runway-cache").start()
-    return local_urls + fallback_urls
+    return local_urls

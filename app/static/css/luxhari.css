@@ -54,3 +54,25 @@ body{background:#0d1723;color:#f2eee7}
 .atelier-hero-visual{background:transparent}
 .lux-contact-rail a,.lux-contact-rail button{background:rgba(13,23,35,.94)}
 .mobile-bar{background:rgba(13,23,35,.98)}
+
+
+/* 24 December LUXHARI refinement */
+.atelier-hero{background:radial-gradient(ellipse at 20% 48%,rgba(201,164,90,.16),transparent 44%),linear-gradient(115deg,#0b1929,#12243a 58%,#0b1725)!important}
+.atelier-hero h1{letter-spacing:-.045em}.atelier-hero .hero-kicker{color:#d7bd86;letter-spacing:.16em;text-transform:uppercase;font-size:11px}.hero-oval-frame{box-shadow:0 30px 100px rgba(0,0,0,.48),0 0 0 1px rgba(218,184,112,.18),0 0 50px rgba(201,164,90,.08)}
+.lux-nav-band{background:#101f30;border-top:1px solid rgba(201,164,90,.25);border-bottom:1px solid rgba(201,164,90,.25)}
+.uniform-feature,.campaign-world,.catalogue-section{scroll-margin-top:100px}.uniform-photo{background:#172638}.uniform-card-info p{color:#d9c18c}.luxe-tile .tile-meta h3{color:#f4eee2}.luxe-tile .tile-meta p{color:#d7bd86}
+.reply-editor{display:grid;gap:10px;margin:16px 0}.reply-editor label{display:grid;gap:6px;color:#65717a;font-size:12px}.reply-editor textarea{width:100%;padding:12px;border:1px solid #d8d3c9;background:#fbfaf7;color:#172331}.saved-reply{padding:14px;background:#f4f0e7;border-left:2px solid #a8874d;color:#34404a}.saved-reply p{white-space:pre-wrap;margin:6px 0 0}.ad-edit{margin:8px 0;font-size:12px}.ad-edit summary{cursor:pointer;color:#806a3c}.ad-edit form{display:grid;gap:8px;padding:12px;background:#f5f2ec}.ad-edit label{display:grid;gap:4px;color:#66717b}.ad-edit input{width:100%;padding:8px;border:1px solid #d9d4ca;background:#fff;color:#1a2632}
+@media(min-width:901px){.atelier-hero{grid-template-columns:minmax(320px,.92fr) minmax(390px,1.08fr)}.atelier-hero-visual{grid-column:1;grid-row:1}.atelier-hero-copy{grid-column:2;grid-row:1}}
+@media(max-width:900px){.hero-oval-frame{height:clamp(330px,92vw,470px);width:min(68vw,330px)}.atelier-hero-visual{min-height:0}.atelier-hero-copy{padding-top:18px}}
+@media(max-width:430px){.hero-oval-frame{height:360px;width:min(70vw,285px)}.hero-media-caption{left:0}.hero-media-caption b{font-size:17px}}
+
+.campaign-empty{background:radial-gradient(ellipse at 50% 45%,#1d3044,#0c1826 70%);border:1px solid rgba(201,164,90,.35)}.campaign-empty .orbit-copy{max-width:310px}.campaign-card-empty{background:linear-gradient(145deg,#1b2b3c,#101c2b);border:1px solid rgba(201,164,90,.25)}.campaign-card-empty .campaign-card-copy{position:relative;align-self:center;padding:30px}.campaign-card-empty .campaign-card-copy h3{font:500 29px 'Playfair Display',serif}.product-buy-form{display:grid;gap:10px;margin:14px 0}.product-buy-form label{display:grid;gap:5px;font-size:11px;color:var(--muted)}.product-buy-form input{width:100%;padding:11px 12px;background:#f5f2ec;color:#1b2733;border:1px solid #b9a982}.cart-variant{display:block;color:#8c7449;font-size:11px;margin:2px 0}.cart-info small{display:block}
+
+.nav-count{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:99px;background:#c9a45a;color:#0d1723;font-size:10px;font-weight:700;margin-left:6px}
+@keyframes luxhariFadeIn{from{opacity:0}to{opacity:1}}
+@keyframes luxhariSlowZoom{from{opacity:.82;transform:scale(.97)}to{opacity:1;transform:scale(1)}}
+@keyframes luxhariRise{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}
+.transition-fade .orbit-image,.transition-fade .campaign-card-image{animation:luxhariFadeIn .9s ease both}
+.transition-zoom .orbit-image,.transition-zoom .campaign-card-image{animation:luxhariSlowZoom 1.2s ease both}
+.transition-rise .orbit-copy,.transition-rise .campaign-card-copy{animation:luxhariRise .8s ease both}
+@media(prefers-reduced-motion:reduce){.transition-fade .orbit-image,.transition-fade .campaign-card-image,.transition-zoom .orbit-image,.transition-zoom .campaign-card-image,.transition-rise .orbit-copy,.transition-rise .campaign-card-copy{animation:none}}

@@ -16,9 +16,18 @@
   document.querySelectorAll('[data-close-modal]').forEach(b=>b.addEventListener('click',closeModals));
   document.querySelectorAll('.modal-close').forEach(b=>b.addEventListener('click',closeModals));
   document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeModals();closeDrawer()}});
-  document.getElementById('websiteBrief')?.addEventListener('submit',e=>{
-    e.preventDefault();const f=new FormData(e.currentTarget);const lines=['Hello LUXHARI Digital Studio, I would like to discuss a website project.','Project: '+f.get('type'),'Pages/content: '+f.get('pages'),'Required features: '+f.get('features')];if(f.get('email'))lines.push('Email: '+f.get('email'));lines.push('Please review this brief and advise on the next steps.');window.open('https://wa.me/254757817361?text='+encodeURIComponent(lines.join('\n')),'_blank','noopener');
-  });
+
+
+  document.querySelectorAll('[data-product-whatsapp]').forEach(link=>link.addEventListener('click',e=>{
+    const form=document.querySelector('.product-buy-form');
+    if(!form)return;
+    const variant=form.querySelector('[name="variant"]')?.value?.trim()||'Not specified';
+    const quantity=form.querySelector('[name="quantity"]')?.value||'1';
+    const name=document.querySelector('.product-info h1')?.textContent?.trim()||'a LUXHARI product';
+    const price=document.querySelector('.product-info .price')?.textContent?.trim()||'';
+    const message=`Hello LUXHARI, I would like to enquire/order ${name}. Price: ${price}. Size/colour: ${variant}. Quantity: ${quantity}. Please confirm availability.`;
+    link.href='https://wa.me/254757817361?text='+encodeURIComponent(message);
+  }));
 
   document.querySelectorAll('[data-love]').forEach(btn=>btn.addEventListener('click',async(e)=>{
     e.preventDefault();e.stopPropagation();const id=btn.dataset.love;let saved=JSON.parse(localStorage.getItem('luxhari_interests')||'[]');

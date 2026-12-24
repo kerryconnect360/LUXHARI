@@ -43,6 +43,50 @@ def create_app():
     with app.app_context():
         from .models import Setting
         db.create_all()
+        # Additive, data-preserving migration for customer replies on existing installations.
+        from sqlalchemy import inspect, text
+        try:
+            columns = {column['name'] for column in inspect(db.engine).get_columns('customer_message')}
+            if 'reply' not in columns:
+                with db.engine.begin() as connection:
+                    connection.execute(text("ALTER TABLE customer_message ADD COLUMN reply TEXT NOT NULL DEFAULT ''"))
+        except Exception:
+            # Never prevent the storefront from booting because an optional migration failed.
+            app.logger.exception('Could not apply customer reply migration')
+        # Additive variant columns keep existing product and order rows intact.
+        try:
+            inspector = inspect(db.engine)
+            product_columns = {column['name'] for column in inspector.get_columns('product')}
+            order_item_columns = {column['name'] for column in inspector.get_columns('order_item')}
+            with db.engine.begin() as connection:
+                if 'colors' not in product_columns:
+                    connection.execute(text("ALTER TABLE product ADD COLUMN colors VARCHAR(200) NOT NULL DEFAULT ''"))
+                if 'variant' not in order_item_columns:
+                    connection.execute(text("ALTER TABLE order_item ADD COLUMN variant VARCHAR(180) NOT NULL DEFAULT ''"))
+        except Exception:
+            app.logger.exception('Could not apply product variant migration')
+        # Separate runway playlist from the two editorial campaign positions.
+        try:
+            advert_columns = {column['name'] for column in inspect(db.engine).get_columns('advert')}
+            if 'runway' not in advert_columns:
+                with db.engine.begin() as connection:
+                    connection.execute(text('ALTER TABLE advert ADD COLUMN runway BOOLEAN NOT NULL DEFAULT FALSE'))
+                    # Preserve the previous behaviour for existing active video adverts.
+                    connection.execute(text("UPDATE advert SET runway = TRUE WHERE media_type IN ('video', 'mp4', 'webm') AND active = TRUE"))
+        except Exception:
+            app.logger.exception('Could not apply independent runway playlist migration')
+        # Add campaign timing and transition controls without replacing existing adverts.
+        try:
+            advert_columns = {column['name'] for column in inspect(db.engine).get_columns('advert')}
+            with db.engine.begin() as connection:
+                if 'transition' not in advert_columns:
+                    connection.execute(text("ALTER TABLE advert ADD COLUMN transition VARCHAR(20) NOT NULL DEFAULT 'fade'"))
+                if 'starts_at' not in advert_columns:
+                    connection.execute(text('ALTER TABLE advert ADD COLUMN starts_at DATETIME'))
+                if 'ends_at' not in advert_columns:
+                    connection.execute(text('ALTER TABLE advert ADD COLUMN ends_at DATETIME'))
+        except Exception:
+            app.logger.exception('Could not apply campaign scheduling migration')
         defaults = {
             'site_name': 'LUXHARI',
             'tagline': 'Wear what inspires you.',
@@ -67,47 +111,12 @@ def create_app():
             for new_category in ['School Uniforms', 'Suits & Tailoring', 'Beauty & Care']:
                 if new_category not in current_categories: current_categories.insert(0, new_category)
             category_setting.value = ','.join(current_categories)
-        from .seed_catalog import ensure_starter_catalog, refresh_starter_model_images
-        ensure_starter_catalog()
+        # Never seed fictitious stock or prices during a production restart. Existing catalogue rows remain untouched.
+        # Refresh only the known generated starter-photo pool; owner-uploaded photos are excluded by the seeder.
+        from .seed_catalog import refresh_starter_model_images
         refresh_starter_model_images()
-        # Replace the conspicuous starter pink mini-dress looks with calmer, real-model editorial references.
-        from .models import Product
-        editorial_replacements = {
-            'Look 05 — Rose Evening': ('Look 05 — Ivory Atelier', 'https://images.pexels.com/photos/30879203/pexels-photo-30879203.jpeg?auto=compress&cs=tinysrgb&w=1200'),
-            'Look 07 — Statement Pink': ('Look 07 — Quiet Blue', 'https://images.pexels.com/photos/35644501/pexels-photo-35644501.jpeg?auto=compress&cs=tinysrgb&w=1200'),
-        }
-        for old_name, (new_name, image_url) in editorial_replacements.items():
-            starter_piece = Product.query.filter_by(name=old_name).first()
-            if starter_piece and (starter_piece.description or '').startswith('Starter on-model look'):
-                starter_piece.name = new_name
-                starter_piece.image = image_url
-                starter_piece.external_image = image_url
-                starter_piece.description = 'Editorial starter look photographed on a real fashion model. Confirm the exact garment, styling, size and final price with LUXHARI before ordering.'
         from .models import Advert
-        # Seed only the two original starter campaigns. Existing owner-created campaigns remain untouched.
-        if Advert.query.count() == 0:
-            db.session.add(Advert(title='Sculpted Form', subtitle='A study in modern tailoring and quiet confidence.', media_file='https://images.pexels.com/photos/30879203/pexels-photo-30879203.jpeg?auto=compress&cs=tinysrgb&w=1800', media_type='image', link_url='/?category=Suits%20%26%20Tailoring', active=True, sort_order=0))
-            db.session.add(Advert(title='The Atelier Portrait', subtitle='Distinctive style, considered from every angle.', media_file='https://images.pexels.com/photos/35644501/pexels-photo-35644501.jpeg?auto=compress&cs=tinysrgb&w=1200', media_type='image', link_url='/?category=Clothing', active=True, sort_order=1))
-        else:
-            starter_one = Advert.query.filter_by(title='The School Uniform Edit').first()
-            if starter_one and 'animet.co.ke' in (starter_one.media_file or ''):
-                starter_one.title = 'Sculpted Form'
-                starter_one.subtitle = 'A study in modern tailoring and quiet confidence.'
-                starter_one.media_file = 'https://images.pexels.com/photos/30879203/pexels-photo-30879203.jpeg?auto=compress&cs=tinysrgb&w=1800'
-                starter_one.link_url = '/?category=Suits%20%26%20Tailoring'
-            starter_two = Advert.query.filter_by(title='Fabric, Form & Tailoring').first()
-            if starter_two and 'sahnifabrics.com' in (starter_two.media_file or ''):
-                starter_two.title = 'The Atelier Portrait'
-                starter_two.subtitle = 'Distinctive style, considered from every angle.'
-                starter_two.media_file = 'https://images.pexels.com/photos/35644501/pexels-photo-35644501.jpeg?auto=compress&cs=tinysrgb&w=1200'
-                starter_two.link_url = '/?category=Clothing'
-            # Refresh only the known generated starter campaign photos; owner uploads remain untouched.
-            for starter_ad in Advert.query.filter(Advert.title.in_(['Sculpted Form', 'The Atelier Portrait'])).all():
-                media = starter_ad.media_file or ''
-                if '30116464' in media:
-                    starter_ad.media_file = 'https://images.pexels.com/photos/30879203/pexels-photo-30879203.jpeg?auto=compress&cs=tinysrgb&w=1800'
-                elif '28988684' in media:
-                    starter_ad.media_file = 'https://images.pexels.com/photos/35644501/pexels-photo-35644501.jpeg?auto=compress&cs=tinysrgb&w=1200'
+        # Campaigns are owner-managed; never inject placeholder advertising into production.
         db.session.commit()
 
     @app.context_processor
@@ -115,6 +124,7 @@ def create_app():
         from .models import Setting
         settings = {s.key: s.value for s in Setting.query.all()}
         enabled = [x.strip() for x in settings.get('categories_enabled', '').split(',') if x.strip()]
-        return {'site': settings, 'enabled_categories': enabled}
+        from .models import CustomerMessage, WebsiteLead
+        return {'site': settings, 'enabled_categories': enabled, 'unread_message_count': CustomerMessage.query.filter_by(status='New').count(), 'website_lead_count': WebsiteLead.query.count()}
 
     return app

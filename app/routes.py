@@ -6,7 +6,7 @@ from decimal import Decimal
 from flask import Blueprint, current_app, render_template, request, redirect, url_for, session, flash, send_from_directory, abort, jsonify, Response
 from werkzeug.utils import secure_filename
 from . import db
-from .models import Product, Order, OrderItem, Setting, SiteVisit, Advert, CustomerMessage
+from .models import Product, Order, OrderItem, Setting, SiteVisit, Advert, CustomerMessage, WebsiteLead
 
 public_bp = Blueprint('public', __name__)
 admin_bp = Blueprint('admin', __name__)
@@ -47,6 +47,24 @@ def money(value):
     return f"KSh {value:,.2f}"
 
 
+def parse_local_datetime(value):
+    from datetime import datetime
+    value = (value or '').strip()
+    if not value:
+        return None
+    try:
+        # Treat admin-entered local schedule times as Nairobi local wall time; store as naive value.
+        return datetime.fromisoformat(value).replace(tzinfo=None)
+    except ValueError:
+        return None
+
+
+def advert_is_scheduled(ad, now):
+    start = ad.starts_at.replace(tzinfo=None) if ad.starts_at else None
+    end = ad.ends_at.replace(tzinfo=None) if ad.ends_at else None
+    return (start is None or start <= now) and (end is None or end >= now)
+
+
 @public_bp.before_app_request
 def count_storefront_visit():
     if request.path.startswith('/admin') or request.path.startswith('/static') or request.path.startswith('/media'):
@@ -68,24 +86,26 @@ def count_storefront_visit():
 @public_bp.route('/')
 def home():
     selected = request.args.get('category', '').strip()
-    query = Product.query.filter_by(archived=False)
+    query = Product.query.filter_by(archived=False).filter(Product.price > 0, Product.image.isnot(None), Product.image != '')
     enabled = [x.strip() for x in get_setting('categories_enabled', '').split(',') if x.strip()]
-    if selected and selected in CATEGORIES and selected in enabled:
+    if selected and selected in CATEGORIES and selected != 'Inspiration' and selected in enabled:
         query = query.filter_by(category=selected)
     elif not selected:
         query = query.filter(Product.category != 'Inspiration')
     page = max(1, request.args.get('page', 1, type=int) or 1)
     pagination = query.order_by(Product.featured.desc(), Product.created_at.desc()).paginate(page=page, per_page=48, error_out=False)
-    ads = Advert.query.filter_by(active=True).order_by(Advert.sort_order.asc(), Advert.created_at.desc()).limit(2).all()
+    from datetime import datetime
+    now = datetime.utcnow()
+    ads = [ad for ad in Advert.query.filter_by(active=True, runway=False).order_by(Advert.sort_order.asc(), Advert.created_at.desc()).all() if advert_is_scheduled(ad, now)][:2]
     # Only real uploaded video campaigns are allowed in the first-screen runway.
     # Multiple active clips play sequentially; still-image adverts never become slides.
-    hero_ads = Advert.query.filter_by(active=True, media_type='video').order_by(Advert.sort_order.asc(), Advert.created_at.desc()).all()
+    hero_ads = [ad for ad in Advert.query.filter_by(active=True, media_type='video', runway=True).order_by(Advert.sort_order.asc(), Advert.created_at.desc()).all() if advert_is_scheduled(ad, now)]
     if hero_ads:
         hero_video_urls = [a.media_file if a.media_file.startswith('http') else url_for('public.media', filename=a.media_file) for a in hero_ads]
     else:
         from .runway import runway_urls
         hero_video_urls = runway_urls(current_app)
-    uniforms = Product.query.filter_by(category='School Uniforms', archived=False).order_by(Product.featured.desc(), Product.created_at.desc()).limit(8).all()
+    uniforms = Product.query.filter_by(category='School Uniforms', archived=False).filter(Product.price > 0, Product.image.isnot(None), Product.image != '').order_by(Product.featured.desc(), Product.created_at.desc()).limit(8).all()
     return render_template('home.html', products=pagination.items, pagination=pagination, categories=CATEGORIES, selected=selected, ads=ads, hero_ads=hero_ads, hero_video_urls=hero_video_urls, uniforms=uniforms)
 
 
@@ -95,13 +115,33 @@ def send_message():
     email = request.form.get('email', '').strip()
     subject = request.form.get('subject', '').strip() or 'Website enquiry'
     message = request.form.get('message', '').strip()
-    if not email or '@' not in email or len(message) < 4:
-        flash('Please enter a valid email and a message so our team can reply.', 'error')
+    if (email and '@' not in email) or len(message) < 4:
+        flash('Please enter a valid email address if provided, and include a message.', 'error')
         return redirect(request.referrer or url_for('public.home'))
     db.session.add(CustomerMessage(name=name[:180], email=email[:180], subject=subject[:220], message=message[:5000]))
     db.session.commit()
     flash('Your message has reached LUXHARI. We will be in touch.', 'success')
     return redirect(request.referrer or url_for('public.home'))
+
+
+@public_bp.post('/website-enquiry')
+def website_enquiry():
+    name = request.form.get('name', '').strip() or 'Guest'
+    phone = request.form.get('phone', '').strip()
+    email = request.form.get('email', '').strip()
+    project_type = request.form.get('type', '').strip()
+    pages = request.form.get('pages', '').strip()
+    features = request.form.get('features', '').strip()
+    budget = request.form.get('budget', '').strip()
+    if not project_type:
+        flash('Choose the kind of website project you have in mind.', 'error')
+        return redirect(url_for('public.home'))
+    lead = WebsiteLead(name=name[:180], phone=phone[:60], email=email[:180], project_type=project_type[:180], pages=pages[:180], features=features[:500], budget=budget[:100])
+    db.session.add(lead)
+    db.session.commit()
+    brief = [f"Hello LUXHARI Digital Studio, I would like to discuss a website project.", f"Name: {name}", f"Phone: {phone}", f"Email: {email}", f"Project: {project_type}", f"Pages/content: {pages}", f"Features: {features}", f"Budget: {budget}", f"Reference: Website enquiry #{lead.id}"]
+    from urllib.parse import quote
+    return redirect('https://wa.me/254757817361?text=' + quote('\n'.join(brief)))
 
 
 @public_bp.get('/robots.txt')
@@ -114,7 +154,7 @@ def robots():
 def sitemap():
     from datetime import datetime
     urls = [url_for('public.home', _external=True), url_for('public.about', _external=True)]
-    urls += [url_for('public.product', product_id=item.id, _external=True) for item in Product.query.filter_by(archived=False).all()]
+    urls += [url_for('public.product', product_id=item.id, _external=True) for item in Product.query.filter_by(archived=False).filter(Product.price > 0, Product.image.isnot(None), Product.image != '').all()]
     xml = '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
     for address in urls:
         xml += '<url><loc>' + address.replace('&', '&amp;') + '</loc></url>'
@@ -125,10 +165,17 @@ def sitemap():
 @public_bp.route('/product/<int:product_id>')
 def product(product_id):
     item = Product.query.get_or_404(product_id)
-    if item.archived:
+    if item.archived or item.price <= 0 or not item.image:
         abort(404)
     related = Product.query.filter(Product.category == item.category, Product.id != item.id, Product.archived.is_(False)).order_by(Product.created_at.desc()).limit(4).all()
     return render_template('product.html', product=item, related=related)
+
+
+@public_bp.get('/api/runway-playlist')
+def runway_playlist():
+    # Returns only verified local MP4 files; never asks the browser to play a download endpoint.
+    from .runway import runway_urls
+    return jsonify({'videos': runway_urls(current_app)})
 
 
 @public_bp.route('/media/<path:filename>')
@@ -186,7 +233,7 @@ def cart():
             qtyd = Decimal(str(qty))
             subtotal = Decimal(str(item.price)) * qtyd
             total += subtotal
-            cart_items.append({'product': item, 'quantity': qty, 'subtotal': subtotal})
+            cart_items.append({'product': item, 'quantity': qty, 'subtotal': subtotal, 'variant': session.get('cart_variants', {}).get(str(item.id), '')})
     return render_template('cart.html', cart_items=cart_items, total=total)
 
 
@@ -201,7 +248,14 @@ def add_cart(product_id):
     cart = session.setdefault('cart', {})
     key = str(item.id)
     current = float(cart.get(key, 0))
-    cart[key] = min(item.stock, current + 1)
+    try:
+        requested_qty = max(1, float(request.form.get('quantity') or 1))
+    except (TypeError, ValueError):
+        requested_qty = 1
+    cart[key] = min(item.stock, current + requested_qty)
+    variant = request.form.get('variant', '').strip()
+    if variant:
+        session.setdefault('cart_variants', {})[key] = variant[:180]
     session.modified = True
     flash(f'{item.name} added to your bag.', 'success')
     return redirect(request.referrer or url_for('public.home'))
@@ -219,6 +273,7 @@ def update_cart():
                 cart[pid] = min(qty, item.stock if item else qty)
                 if cart[pid] == 0:
                     cart.pop(pid, None)
+                    session.get('cart_variants', {}).pop(pid, None)
             except ValueError:
                 pass
     session.modified = True
@@ -254,7 +309,8 @@ def create_order():
             flash(f'{item.name if item else "An item"} is no longer available in that quantity.', 'error')
             return redirect(url_for('public.cart'))
         total += item.price * float(qty)
-        order.items.append(OrderItem(product_id=item.id, product_name=item.name, price=item.price, quantity=float(qty)))
+        variant = session.get('cart_variants', {}).get(str(item.id), '')
+        order.items.append(OrderItem(product_id=item.id, product_name=item.name, price=item.price, quantity=float(qty), variant=variant))
         item.stock -= float(qty)
     order.total = total
     order.payment_reference = payment_reference
@@ -263,6 +319,7 @@ def create_order():
     db.session.add(order)
     db.session.commit()
     session['cart'] = {}
+    session['cart_variants'] = {}
     session['last_order_ref'] = order.reference
     return redirect(url_for('public.receipt', reference=order.reference))
 
@@ -363,6 +420,7 @@ def dashboard():
         'visitors_total': SiteVisit.query.count(),
         'active_ads': Advert.query.filter_by(active=True).count(),
         'new_messages': CustomerMessage.query.filter_by(status='New').count(),
+        'website_leads': WebsiteLead.query.count(),
     }
     recent = Order.query.order_by(Order.created_at.desc()).limit(8).all()
     low_stock = Product.query.filter(Product.archived.is_(False), Product.stock <= 3).order_by(Product.stock.asc()).limit(8).all()
@@ -381,7 +439,7 @@ def products():
 def new_product():
     if request.method == 'POST':
         image = save_upload(request.files.get('image'), 'product') or request.form.get('external_image', '').strip()
-        item = Product(name=request.form.get('name', '').strip(), category=request.form.get('category', 'Clothing'), product_type=request.form.get('product_type', 'Product'), description=request.form.get('description', '').strip(), price=float(request.form.get('price') or 0), unit_label=request.form.get('unit_label', 'item'), stock=float(request.form.get('stock') or 0), sizes=request.form.get('sizes', '').strip(), image=image, featured=bool(request.form.get('featured')), custom_order=bool(request.form.get('custom_order')))
+        item = Product(name=request.form.get('name', '').strip(), category=request.form.get('category', 'Clothing'), product_type=request.form.get('product_type', 'Product'), description=request.form.get('description', '').strip(), price=float(request.form.get('price') or 0), unit_label=request.form.get('unit_label', 'item'), stock=float(request.form.get('stock') or 0), sizes=request.form.get('sizes', '').strip(), colors=request.form.get('colors', '').strip(), image=image, featured=bool(request.form.get('featured')), custom_order=bool(request.form.get('custom_order')))
         if not item.name:
             flash('Product name is required.', 'error')
             return render_template('admin/product_form.html', product=None, categories=CATEGORIES)
@@ -405,6 +463,7 @@ def edit_product(product_id):
         item.unit_label = request.form.get('unit_label', 'item').strip()
         item.stock = float(request.form.get('stock') or 0)
         item.sizes = request.form.get('sizes', '').strip()
+        item.colors = request.form.get('colors', '').strip()
         item.external_image = request.form.get('external_image', '').strip()
         if new_image: item.image = new_image
         elif item.external_image: item.image = item.external_image
@@ -462,6 +521,23 @@ def inbox():
     return render_template('admin/inbox.html', messages=messages)
 
 
+@admin_bp.post('/inbox/<int:message_id>/reply')
+@admin_required
+def reply_message(message_id):
+    item = CustomerMessage.query.get_or_404(message_id)
+    reply = request.form.get('reply', '').strip()
+    if not reply:
+        flash('Write a reply before saving.', 'error')
+    else:
+        # Persist the reply in the existing message record; mail delivery remains an explicit action.
+        item.status = 'Replied'
+        if hasattr(item, 'reply'):
+            item.reply = reply[:5000]
+        db.session.commit()
+        flash('Reply saved to the customer conversation. Send it using the email link when ready.', 'success')
+    return redirect(url_for('admin.inbox'))
+
+
 @admin_bp.post('/inbox/<int:message_id>/status')
 @admin_required
 def update_message_status(message_id):
@@ -469,6 +545,12 @@ def update_message_status(message_id):
     item.status = request.form.get('status', 'New') if request.form.get('status') in {'New', 'Read', 'Replied'} else 'New'
     db.session.commit()
     return redirect(url_for('admin.inbox'))
+
+
+@admin_bp.get('/website-leads')
+@admin_required
+def website_leads():
+    return render_template('admin/website_leads.html', leads=WebsiteLead.query.order_by(WebsiteLead.created_at.desc()).all())
 
 
 @admin_bp.route('/advertising', methods=['GET', 'POST'])
@@ -488,12 +570,45 @@ def advertising():
         media.save(os.path.join(current_app.config['UPLOAD_FOLDER'], secure_filename(filename)))
         ad = Advert(title=title, subtitle=request.form.get('subtitle', '').strip(), media_file=filename,
                     media_type='video' if ext in {'mp4', 'webm'} else 'image',
-                    link_url=request.form.get('link_url', '').strip(),
+                    link_url=request.form.get('link_url', '').strip(), runway=bool(request.form.get('runway')),
+                    transition=request.form.get('transition', 'fade') if request.form.get('transition') in {'fade','zoom','rise'} else 'fade',
+                    starts_at=parse_local_datetime(request.form.get('starts_at')), ends_at=parse_local_datetime(request.form.get('ends_at')),
                     active=bool(request.form.get('active')), sort_order=request.form.get('sort_order', 0, type=int))
         db.session.add(ad); db.session.commit()
         flash('Advert added to the Luxhari screens.', 'success')
         return redirect(url_for('admin.advertising'))
     return render_template('admin/advertising.html', adverts=Advert.query.order_by(Advert.sort_order.asc(), Advert.created_at.desc()).all())
+
+
+@admin_bp.post('/advertising/<int:advert_id>/update')
+@admin_required
+def update_advert(advert_id):
+    ad = Advert.query.get_or_404(advert_id)
+    ad.title = request.form.get('title', ad.title).strip() or ad.title
+    ad.subtitle = request.form.get('subtitle', ad.subtitle).strip()
+    ad.link_url = request.form.get('link_url', ad.link_url).strip()
+    ad.runway = bool(request.form.get('runway'))
+    ad.transition = request.form.get('transition', 'fade') if request.form.get('transition') in {'fade','zoom','rise'} else 'fade'
+    ad.starts_at = parse_local_datetime(request.form.get('starts_at'))
+    ad.ends_at = parse_local_datetime(request.form.get('ends_at'))
+    ad.sort_order = request.form.get('sort_order', ad.sort_order, type=int)
+    media = request.files.get('media')
+    if media and media.filename:
+        ext = media.filename.rsplit('.', 1)[-1].lower() if '.' in media.filename else ''
+        if ext not in ALLOWED_AD_EXT:
+            flash('Use JPG, PNG, WEBP, MP4 or WEBM media.', 'error')
+            return redirect(url_for('admin.advertising'))
+        filename = f"advert-{uuid.uuid4().hex[:12]}.{ext}"
+        media.save(os.path.join(current_app.config['UPLOAD_FOLDER'], secure_filename(filename)))
+        old = os.path.join(current_app.config['UPLOAD_FOLDER'], ad.media_file)
+        if os.path.isfile(old):
+            try: os.remove(old)
+            except OSError: pass
+        ad.media_file = filename
+        ad.media_type = 'video' if ext in {'mp4', 'webm'} else 'image'
+    db.session.commit()
+    flash('Campaign updated.', 'success')
+    return redirect(url_for('admin.advertising'))
 
 
 @admin_bp.post('/advertising/<int:advert_id>/toggle')
