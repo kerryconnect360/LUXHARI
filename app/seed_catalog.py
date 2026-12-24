@@ -32,6 +32,24 @@ ACCESSORY_IMGS = [img(x) for x in [
 ]]
 
 NAMES = {
+    'School Uniforms': [
+        'Classic White School Shirt', 'Light Blue School Shirt', 'Long-Sleeve School Blouse', 'Short-Sleeve School Blouse',
+        'Navy Pleated School Skirt', 'Grey School Trousers', 'Navy School Trousers', 'School Shorts',
+        'V-Neck School Sweater', 'School Cardigan', 'Tailored School Blazer', 'School Tie',
+        'Striped School Socks', 'School Sports Tracksuit', 'PE T-Shirt & Shorts Set', 'Checked School Dress',
+        'School Pinafore', 'Complete Boys Uniform Set', 'Complete Girls Uniform Set', 'School Games Kit'
+    ],
+    'Suits & Tailoring': [
+        'Classic Navy Two-Piece Suit', 'Charcoal Business Suit', 'Black Formal Suit', 'Ladies Tailored Suit',
+        'Double-Breasted Blazer', 'Slim-Fit Suit Jacket', 'Tailored Suit Trousers', 'Formal Waistcoat',
+        'Ladies Office Blazer', 'Evening Tailoring Set', 'Linen Summer Suit', 'Premium Suit Set'
+    ],
+    'Beauty & Care': [
+        'Daily Face Cleanser', 'Hydrating Face Moisturiser', 'Vitamin C Serum', 'Gentle Body Lotion',
+        'Shea Butter Body Cream', 'Daily Sunscreen', 'Lip Gloss Collection', 'Classic Matte Lipstick',
+        'Makeup Brush Set', 'Neutral Eyeshadow Palette', 'Hair Nourishing Oil', 'Leave-In Conditioner',
+        'Fragrance Mist', 'Signature Eau de Parfum', 'Beauty Essentials Gift Set'
+    ],
     'Clothing': [
         'Satin Evening Dress', 'Ivory Column Dress', 'Tailored Wrap Dress', 'Midnight Slip Dress',
         'Soft Pleat Dress', 'Linen Day Dress', 'Structured Blazer', 'Relaxed Statement Jacket',
@@ -83,6 +101,9 @@ NAMES = {
 }
 
 PRODUCT_TYPES = {
+    'School Uniforms': 'School Uniform',
+    'Suits & Tailoring': 'Tailored Clothing',
+    'Beauty & Care': 'Beauty Product',
     'Clothing': 'Clothing',
     'Brands / Collections': 'Collection',
     'Materials': 'Material',
@@ -93,6 +114,18 @@ PRODUCT_TYPES = {
 }
 
 IMG_POOLS = {
+    'School Uniforms': [
+        'https://animet.co.ke/static/assets/sc/images/categories/school-uniforms.png',
+        'https://book2bag.com/image/book2bagpik4.webp',
+        'https://image.made-in-china.com/202f0j00ypDoHrhqgEgF/Factory-Supply-High-Quality-Unisex-Blue-Long-Sleeve-Shirts-and-Pleated-Skirts-School-Uniforms-Class-Uniforms.webp',
+        'https://sc04.alicdn.com/kf/H6d49616b0ce44b8686043bb8e51b7c26W.jpg'
+    ],
+    'Suits & Tailoring': [img(x) for x in [36594454, 39296295, 31772344, 13057803, 32054829, 8619007, 11844471, 18794493, 15190577, 12727305]],
+    'Beauty & Care': [
+        'https://adanews.ada.org/media/et0fb25y/cosmetics-fda.jpg',
+        'https://cdn.prod.website-files.com/6600e1eab90de089c2d9c9cd/66972725c450c9a11213cfd0_66747cfd3296e58719b1903a_image_bda5760a_1718902926166_1024.jpeg',
+        'https://images.pexels.com/photos/3735149/pexels-photo-3735149.jpeg?auto=compress&cs=tinysrgb&w=1000'
+    ],
     'Clothing': CLOTHING_IMGS,
     'Brands / Collections': CLOTHING_IMGS,
     'Materials': MATERIAL_IMGS,
@@ -103,6 +136,9 @@ IMG_POOLS = {
 }
 
 BASE_PRICES = {
+    'School Uniforms': 650,
+    'Suits & Tailoring': 12500,
+    'Beauty & Care': 850,
     'Clothing': 6900,
     'Brands / Collections': 8500,
     'Materials': 1450,
@@ -113,6 +149,9 @@ BASE_PRICES = {
 }
 
 DESCRIPTIONS = {
+    'School Uniforms': 'Illustrative starter listing. Confirm school colours, fabric, crest, size and final price with LUXHARI before ordering.',
+    'Suits & Tailoring': 'Illustrative starter listing. Confirm fabric, fit, measurements, colour and final price with LUXHARI before ordering.',
+    'Beauty & Care': 'Illustrative starter listing. Confirm brand, size, ingredients, suitability and final price with LUXHARI before ordering.',
     'Clothing': 'Starter catalogue piece for the LUXHARI launch edit. Replace the photography, price and details through Authority before treating it as final stock.',
     'Brands / Collections': 'Starter collection story for the LUXHARI launch edit. Replace with your actual collection imagery and copy through Authority.',
     'Materials': 'Starter textile listing with real fabric photography. Update colour, composition, meterage, price and stock through Authority.',
@@ -127,6 +166,12 @@ def _price(category, index):
     if category == 'Inspiration':
         return 0
     base = BASE_PRICES[category]
+    if category == 'School Uniforms':
+        return base + (index % 8) * 125
+    if category == 'Suits & Tailoring':
+        return base + (index % 7) * 950
+    if category == 'Beauty & Care':
+        return base + (index % 9) * 180
     if category == 'Materials':
         return base + (index % 7) * 225
     if category == 'Accessories':
@@ -146,7 +191,8 @@ def ensure_starter_catalog():
     }
     made = 0
     for category, names in NAMES.items():
-        need = max(0, 50 - starter_counts.get(category, 0))
+        target_count = 12 if category in {'School Uniforms', 'Suits & Tailoring', 'Beauty & Care'} else 50
+        need = max(0, target_count - starter_counts.get(category, 0))
         pool = IMG_POOLS[category]
         for i in range(need):
             global_index = starter_counts.get(category, 0) + i
@@ -164,7 +210,7 @@ def ensure_starter_catalog():
                 price=_price(category, global_index),
                 unit_label=('metre' if category == 'Materials' else 'item'),
                 stock=(0 if is_editorial else 12 + (global_index % 18)),
-                sizes=('S / M / L / XL' if category in {'Clothing', 'Brands / Collections', 'On Model'} else ''),
+                sizes=('Age 4–6 / 7–9 / 10–12 / 13–15 / S / M / L / XL' if category == 'School Uniforms' else ('S / M / L / XL' if category in {'Clothing', 'Brands / Collections', 'On Model', 'Suits & Tailoring'} else '')),
                 external_image=pool[global_index % len(pool)],
                 image=pool[global_index % len(pool)],
                 featured=(global_index < 6),

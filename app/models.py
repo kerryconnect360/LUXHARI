@@ -54,3 +54,23 @@ class OrderItem(db.Model):
     price = db.Column(db.Float, nullable=False)
     quantity = db.Column(db.Float, nullable=False, default=1)
     product = db.relationship('Product')
+
+
+class SiteVisit(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    visitor_key = db.Column(db.String(80), nullable=False, index=True)
+    visit_date = db.Column(db.String(10), nullable=False, index=True)
+    created_at = db.Column(db.DateTime(timezone=True), default=utcnow)
+    __table_args__ = (db.UniqueConstraint('visitor_key', 'visit_date', name='uq_luxhari_daily_visitor'),)
+
+
+class Advert(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    title = db.Column(db.String(180), nullable=False)
+    subtitle = db.Column(db.String(300), default='')
+    media_file = db.Column(db.String(500), nullable=False)
+    media_type = db.Column(db.String(20), default='image')
+    link_url = db.Column(db.String(500), default='')
+    active = db.Column(db.Boolean, default=True)
+    sort_order = db.Column(db.Integer, default=0)
+    created_at = db.Column(db.DateTime(timezone=True), default=utcnow)

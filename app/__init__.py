@@ -32,7 +32,7 @@ def create_app():
     app.config['SQLALCHEMY_DATABASE_URI'] = database_url or 'sqlite:///' + os.path.join(app.instance_path, 'luxhari.db')
     app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
     app.config['UPLOAD_FOLDER'] = os.path.abspath(os.path.join(app.root_path, '..', 'uploads'))
-    app.config['MAX_CONTENT_LENGTH'] = 8 * 1024 * 1024
+    app.config['MAX_CONTENT_LENGTH'] = 100 * 1024 * 1024
 
     db.init_app(app)
 
@@ -47,19 +47,32 @@ def create_app():
             'site_name': 'LUXHARI',
             'tagline': 'Wear what inspires you.',
             'business_phone': '',
-            'whatsapp': '',
+            'whatsapp': '254757817361',
             'contact_email': '',
             'delivery_text': 'Delivery options and timing are confirmed after checkout.',
             'payment_instructions': 'Make your payment using the details shown below, then enter your payment reference.',
             'payment_image': '',
             'logo': '',
-            'categories_enabled': 'Clothing,Brands / Collections,Materials,On Model,Home & Living,Accessories,Inspiration',
+            'categories_enabled': 'School Uniforms,Suits & Tailoring,Beauty & Care,Clothing,Brands / Collections,Materials,On Model,Home & Living,Accessories,Inspiration',
         }
         for key, value in defaults.items():
             if not Setting.query.filter_by(key=key).first():
                 db.session.add(Setting(key=key, value=value))
+        whatsapp_setting = Setting.query.filter_by(key='whatsapp').first()
+        if whatsapp_setting and not whatsapp_setting.value.strip():
+            whatsapp_setting.value = '254757817361'
+        category_setting = Setting.query.filter_by(key='categories_enabled').first()
+        if category_setting:
+            current_categories = [x.strip() for x in category_setting.value.split(',') if x.strip()]
+            for new_category in ['School Uniforms', 'Suits & Tailoring', 'Beauty & Care']:
+                if new_category not in current_categories: current_categories.insert(0, new_category)
+            category_setting.value = ','.join(current_categories)
         from .seed_catalog import ensure_starter_catalog
         ensure_starter_catalog()
+        from .models import Advert
+        if Advert.query.count() == 0:
+            db.session.add(Advert(title='The School Uniform Edit', subtitle='Thoughtful essentials for every school day.', media_file='https://animet.co.ke/static/assets/sc/images/categories/school-uniforms.png', media_type='image', link_url='/ ?category=School%20Uniforms'.replace(' ', ''), active=True, sort_order=0))
+            db.session.add(Advert(title='Fabric, Form & Tailoring', subtitle='Discover beautiful materials and considered tailoring.', media_file='https://www.sahnifabrics.com/cdn/shop/collections/1_b7b6eefd-a982-4cbc-9f73-9dbf2dc74ce7.png?v=1758694549', media_type='image', link_url='/?category=Suits%20%26%20Tailoring', active=True, sort_order=1))
         db.session.commit()
 
     @app.context_processor

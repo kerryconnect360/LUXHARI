@@ -3,17 +3,18 @@ import uuid
 import hmac
 from functools import wraps
 from decimal import Decimal
-from flask import Blueprint, current_app, render_template, request, redirect, url_for, session, flash, send_from_directory, abort, jsonify
+from flask import Blueprint, current_app, render_template, request, redirect, url_for, session, flash, send_from_directory, abort, jsonify, Response
 from werkzeug.utils import secure_filename
 from . import db
-from .models import Product, Order, OrderItem, Setting
+from .models import Product, Order, OrderItem, Setting, SiteVisit, Advert
 
 public_bp = Blueprint('public', __name__)
 admin_bp = Blueprint('admin', __name__)
 
-CATEGORIES = ['Clothing', 'Brands / Collections', 'Materials', 'On Model', 'Home & Living', 'Accessories', 'Inspiration']
+CATEGORIES = ['School Uniforms', 'Suits & Tailoring', 'Beauty & Care', 'Clothing', 'Brands / Collections', 'Materials', 'On Model', 'Home & Living', 'Accessories', 'Inspiration']
 STATUSES = ['Pending', 'Payment initiated', 'Paid', 'Processing', 'Ready / Shipped', 'Completed', 'Cancelled']
 ALLOWED_EXT = {'jpg', 'jpeg', 'png', 'webp'}
+ALLOWED_AD_EXT = ALLOWED_EXT | {'mp4', 'webm'}
 
 
 def get_setting(key, default=''):
@@ -46,6 +47,24 @@ def money(value):
     return f"KSh {value:,.2f}"
 
 
+@public_bp.before_app_request
+def count_storefront_visit():
+    if request.path.startswith('/admin') or request.path.startswith('/static') or request.path.startswith('/media'):
+        return
+    from datetime import date
+    visitor = session.get('luxhari_visitor')
+    if not visitor:
+        visitor = uuid.uuid4().hex
+        session['luxhari_visitor'] = visitor
+    today = date.today().isoformat()
+    try:
+        if not SiteVisit.query.filter_by(visitor_key=visitor, visit_date=today).first():
+            db.session.add(SiteVisit(visitor_key=visitor, visit_date=today))
+            db.session.commit()
+    except Exception:
+        db.session.rollback()
+
+
 @public_bp.route('/')
 def home():
     selected = request.args.get('category', '').strip()
@@ -53,9 +72,30 @@ def home():
     enabled = [x.strip() for x in get_setting('categories_enabled', '').split(',') if x.strip()]
     if selected and selected in CATEGORIES and selected in enabled:
         query = query.filter_by(category=selected)
+    elif not selected:
+        query = query.filter(Product.category != 'Inspiration')
     page = max(1, request.args.get('page', 1, type=int) or 1)
     pagination = query.order_by(Product.featured.desc(), Product.created_at.desc()).paginate(page=page, per_page=48, error_out=False)
-    return render_template('home.html', products=pagination.items, pagination=pagination, categories=CATEGORIES, selected=selected)
+    ads = Advert.query.filter_by(active=True).order_by(Advert.sort_order.asc(), Advert.created_at.desc()).limit(2).all()
+    return render_template('home.html', products=pagination.items, pagination=pagination, categories=CATEGORIES, selected=selected, ads=ads)
+
+
+@public_bp.get('/robots.txt')
+def robots():
+    body = "User-agent: *\nAllow: /\nDisallow: /admin/\nSitemap: https://luxhari.co.ke/sitemap.xml\n"
+    return Response(body, mimetype='text/plain')
+
+
+@public_bp.get('/sitemap.xml')
+def sitemap():
+    from datetime import datetime
+    urls = [url_for('public.home', _external=True), url_for('public.about', _external=True)]
+    urls += [url_for('public.product', product_id=item.id, _external=True) for item in Product.query.filter_by(archived=False).all()]
+    xml = '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+    for address in urls:
+        xml += '<url><loc>' + address.replace('&', '&amp;') + '</loc></url>'
+    xml += '</urlset>'
+    return Response(xml, mimetype='application/xml')
 
 
 @public_bp.route('/product/<int:product_id>')
@@ -295,6 +335,9 @@ def dashboard():
         'sales': db.session.query(func.coalesce(func.sum(Order.total), 0)).filter(Order.payment_status == 'Paid').scalar() or 0,
         'products': Product.query.filter_by(archived=False).count(),
         'loved': db.session.query(func.coalesce(func.sum(Product.loves), 0)).scalar() or 0,
+        'visitors_today': SiteVisit.query.filter_by(visit_date=__import__('datetime').date.today().isoformat()).count(),
+        'visitors_total': SiteVisit.query.count(),
+        'active_ads': Advert.query.filter_by(active=True).count(),
     }
     recent = Order.query.order_by(Order.created_at.desc()).limit(8).all()
     low_stock = Product.query.filter(Product.archived.is_(False), Product.stock <= 3).order_by(Product.stock.asc()).limit(8).all()
@@ -385,6 +428,50 @@ def update_order(order_id):
     db.session.commit()
     flash('Order updated.', 'success')
     return redirect(url_for('admin.orders'))
+
+
+@admin_bp.route('/advertising', methods=['GET', 'POST'])
+@admin_required
+def advertising():
+    if request.method == 'POST':
+        title = request.form.get('title', '').strip()
+        media = request.files.get('media')
+        if not title or not media or not media.filename:
+            flash('Add an advert title and an image or video.', 'error')
+            return redirect(url_for('admin.advertising'))
+        ext = media.filename.rsplit('.', 1)[-1].lower() if '.' in media.filename else ''
+        if ext not in ALLOWED_AD_EXT:
+            flash('Use JPG, PNG, WEBP, MP4 or WEBM media.', 'error')
+            return redirect(url_for('admin.advertising'))
+        filename = f"advert-{uuid.uuid4().hex[:12]}.{ext}"
+        media.save(os.path.join(current_app.config['UPLOAD_FOLDER'], secure_filename(filename)))
+        ad = Advert(title=title, subtitle=request.form.get('subtitle', '').strip(), media_file=filename,
+                    media_type='video' if ext in {'mp4', 'webm'} else 'image',
+                    link_url=request.form.get('link_url', '').strip(),
+                    active=bool(request.form.get('active')), sort_order=request.form.get('sort_order', 0, type=int))
+        db.session.add(ad); db.session.commit()
+        flash('Advert added to the Luxhari screens.', 'success')
+        return redirect(url_for('admin.advertising'))
+    return render_template('admin/advertising.html', adverts=Advert.query.order_by(Advert.sort_order.asc(), Advert.created_at.desc()).all())
+
+
+@admin_bp.post('/advertising/<int:advert_id>/toggle')
+@admin_required
+def toggle_advert(advert_id):
+    ad = Advert.query.get_or_404(advert_id); ad.active = not ad.active; db.session.commit()
+    return redirect(url_for('admin.advertising'))
+
+
+@admin_bp.post('/advertising/<int:advert_id>/delete')
+@admin_required
+def delete_advert(advert_id):
+    ad = Advert.query.get_or_404(advert_id)
+    try:
+        path = os.path.join(current_app.config['UPLOAD_FOLDER'], ad.media_file)
+        if os.path.isfile(path): os.remove(path)
+    except OSError: pass
+    db.session.delete(ad); db.session.commit(); flash('Advert removed.', 'success')
+    return redirect(url_for('admin.advertising'))
 
 
 @admin_bp.route('/settings', methods=['GET', 'POST'])
