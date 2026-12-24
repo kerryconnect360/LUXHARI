@@ -77,8 +77,12 @@ def home():
     page = max(1, request.args.get('page', 1, type=int) or 1)
     pagination = query.order_by(Product.featured.desc(), Product.created_at.desc()).paginate(page=page, per_page=48, error_out=False)
     ads = Advert.query.filter_by(active=True).order_by(Advert.sort_order.asc(), Advert.created_at.desc()).limit(2).all()
+    # Only real uploaded video campaigns are allowed in the first-screen runway.
+    # Multiple active clips play sequentially; still-image adverts never become slides.
+    hero_ads = Advert.query.filter_by(active=True, media_type='video').order_by(Advert.sort_order.asc(), Advert.created_at.desc()).all()
+    hero_video_urls = [a.media_file if a.media_file.startswith('http') else url_for('public.media', filename=a.media_file) for a in hero_ads]
     uniforms = Product.query.filter_by(category='School Uniforms', archived=False).order_by(Product.featured.desc(), Product.created_at.desc()).limit(8).all()
-    return render_template('home.html', products=pagination.items, pagination=pagination, categories=CATEGORIES, selected=selected, ads=ads, uniforms=uniforms)
+    return render_template('home.html', products=pagination.items, pagination=pagination, categories=CATEGORIES, selected=selected, ads=ads, hero_ads=hero_ads, hero_video_urls=hero_video_urls, uniforms=uniforms)
 
 
 @public_bp.post('/message')

@@ -1,18 +1,28 @@
 {% extends 'base.html' %}
 {% block content %}
-<section class="atelier-hero">
+<section class="atelier-hero" aria-label="LUXHARI fashion house">
+  <div class="atelier-hero-visual">
+    <div class="hero-oval-frame">
+      {% if hero_video_urls %}
+        <video class="hero-runway-video" id="luxhariRunwayFilm" autoplay muted playsinline preload="auto"{% if hero_video_urls|length == 1 %} loop{% endif %} aria-label="LUXHARI fashion runway film">
+          <source src="{{ hero_video_urls[0] }}" type="{{ 'video/webm' if hero_video_urls[0].lower().endswith('.webm') else 'video/mp4' }}">
+        </video>
+        <span class="hero-film-status">RUNWAY FILM · IN MOTION</span>
+      {% else %}
+        <div class="hero-film-awaiting"><span class="awaiting-mark">L</span><span>THE RUNWAY FILM</span><small>Campaign footage will appear here</small></div>
+      {% endif %}
+      <span class="hero-oval-shade"></span>
+      <span class="hero-oval-mark">L / 01</span>
+    </div>
+    <div class="hero-media-caption"><span>THE LUXHARI FILM</span><b>Elegance, in motion.</b></div>
+  </div>
   <div class="atelier-hero-copy">
     <p class="eyebrow">LUXHARI · THE HOUSE OF STYLE</p>
-    <p class="hero-kicker">A considered world of</p>
+    <p class="hero-kicker">What inspires you?</p>
     <h1>Style.<br><em>Presence.</em><br>Possibility.</h1>
     <p class="hero-copy">Distinctive fashion, considered tailoring, beautiful materials and the details that make an impression.</p>
     <div class="hero-actions"><a class="button gold-button" href="#collections">Explore collections <span>↗</span></a><button class="button outline-button" data-open-calculator>Book a website <span>↗</span></button></div>
     <div class="hero-footnote"><span>01 / 04</span><i></i><span>THE LUXHARI EDIT</span></div>
-  </div>
-  <div class="atelier-hero-visual">
-    <img src="https://images.pexels.com/photos/30116464/pexels-photo-30116464.jpeg?auto=compress&cs=tinysrgb&w=1800" alt="Editorial portrait of models in sculptural tailored fashion" fetchpriority="high">
-    <div class="hero-image-caption"><span>THE ART OF TAILORING</span><b>Quiet confidence, unmistakable form.</b></div>
-    <span class="hero-index">L / 01</span>
   </div>
 </section>
 
@@ -62,4 +72,35 @@
 {% if pagination and pagination.pages > 1 %}<nav class="pagination" aria-label="Catalogue pages">{% if pagination.has_prev %}<a class="button ghost" href="{{ url_for('public.home', category=selected, page=pagination.prev_num) if selected else url_for('public.home', page=pagination.prev_num) }}">Previous</a>{% endif %}<span>Page {{ pagination.page }} of {{ pagination.pages }}</span>{% if pagination.has_next %}<a class="button ghost" href="{{ url_for('public.home', category=selected, page=pagination.next_num) if selected else url_for('public.home', page=pagination.next_num) }}">Next</a>{% endif %}</nav>{% endif %}
 
 <section class="closing-editorial"><div class="container closing-grid"><p class="eyebrow">THE LUXHARI STANDARD</p><h2>Made for the<br><em>lasting impression.</em></h2><div><p>From school essentials to refined tailoring, expressive materials and beauty — discover a world shaped by detail.</p><a class="text-gold-link" href="https://wa.me/254757817361?text=Hello%20LUXHARI%2C%20I%20would%20like%20to%20make%20an%20enquiry." target="_blank" rel="noopener">Speak with our team ↗</a></div></div></section>
+<script>
+(function(){
+  const film=document.getElementById('luxhariRunwayFilm');
+  if(!film)return;
+  const clips={{ hero_video_urls|tojson }};
+  if(!Array.isArray(clips)||!clips.length)return;
+  let current=0;
+  film.muted=true;
+  film.playsInline=true;
+  film.addEventListener('ended',function(){
+    if(clips.length<2){film.currentTime=0;film.play().catch(()=>{});return;}
+    current=(current+1)%clips.length;
+    film.src=clips[current];
+    film.load();
+    film.play().catch(()=>{});
+  });
+  film.addEventListener('error',function(){
+    if(clips.length<2)return;
+    current=(current+1)%clips.length;
+    film.src=clips[current];
+    film.load();
+    film.play().catch(()=>{});
+  });
+  const start=film.play();
+  if(start&&typeof start.catch==='function')start.catch(()=>{
+    const status=document.querySelector('.hero-film-status');
+    if(status)status.textContent='TAP TO PLAY THE RUNWAY FILM';
+    film.addEventListener('click',()=>film.play().catch(()=>{}),{once:true});
+  });
+})();
+</script>
 {% endblock %}
