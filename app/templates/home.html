@@ -3,14 +3,10 @@
 <section class="atelier-hero" aria-label="LUXHARI fashion house">
   <div class="atelier-hero-visual">
     <div class="hero-oval-frame">
-      {% if hero_video_urls %}
-        <video class="hero-runway-video" id="luxhariRunwayFilm" autoplay muted playsinline preload="auto"{% if hero_video_urls|length == 1 %} loop{% endif %} aria-label="LUXHARI fashion runway film">
-          <source src="{{ hero_video_urls[0] }}" type="{{ 'video/webm' if hero_video_urls[0].lower().endswith('.webm') else 'video/mp4' }}">
-        </video>
-        <span class="hero-film-status">RUNWAY FILM · IN MOTION</span>
-      {% else %}
-        <div class="hero-film-awaiting"><span class="awaiting-mark">L</span><span>THE RUNWAY FILM</span><small>Campaign footage will appear here</small></div>
-      {% endif %}
+      <video class="hero-runway-video" id="luxhariRunwayFilm" autoplay muted playsinline preload="metadata" poster="https://images.pexels.com/photos/14622793/pexels-photo-14622793.jpeg?auto=compress&cs=tinysrgb&w=900"{% if hero_video_urls|length == 1 %} loop{% endif %} aria-label="LUXHARI runway film featuring African fashion models">
+        {% if hero_video_urls %}<source src="{{ hero_video_urls[0] }}" type="video/mp4">{% endif %}
+      </video>
+      <span class="hero-film-status">LUXHARI RUNWAY · IN MOTION</span>
       <span class="hero-oval-shade"></span>
       <span class="hero-oval-mark">L / 01</span>
     </div>
@@ -50,11 +46,11 @@
     {% if ads|length > 0 %}{% set ad = ads[0] %}
     <article class="campaign-orbit"><div class="orbit-image">{% if ad.media_type == 'video' %}<video src="{{ ad.media_file if ad.media_file.startswith('http') else url_for('public.media', filename=ad.media_file) }}" autoplay muted loop playsinline></video>{% else %}<img src="{{ ad.media_file if ad.media_file.startswith('http') else url_for('public.media', filename=ad.media_file) }}" alt="{{ ad.title }}" loading="lazy">{% endif %}</div><div class="orbit-ring"></div><div class="orbit-copy"><span>THE FEATURED CAMPAIGN</span><h3>{{ ad.title }}</h3><p>{{ ad.subtitle or 'A study in style, detail and distinction.' }}</p><a href="{{ ad.link_url or 'https://wa.me/254757817361?text=I%20would%20like%20to%20know%20more%20about%20the%20LUXHARI%20campaign' }}" {% if ad.link_url and ad.link_url.startswith('http') %}target="_blank" rel="noopener"{% endif %}>Discover the story ↗</a></div></article>
     {% else %}
-    <article class="campaign-orbit"><div class="orbit-image"><img src="https://images.pexels.com/photos/30116464/pexels-photo-30116464.jpeg?auto=compress&cs=tinysrgb&w=1800" alt="Models in sculptural tailoring"></div><div class="orbit-ring"></div><div class="orbit-copy"><span>THE FEATURED CAMPAIGN</span><h3>Form in motion</h3><p>Distinctive silhouettes. Quiet confidence.</p><a href="https://wa.me/254757817361?text=I%20would%20like%20to%20know%20more%20about%20LUXHARI">Discover the story ↗</a></div></article>
+    <article class="campaign-orbit"><div class="orbit-image"><img src="https://images.pexels.com/photos/30879203/pexels-photo-30879203.jpeg?auto=compress&cs=tinysrgb&w=1800" alt="Models in sculptural tailoring"></div><div class="orbit-ring"></div><div class="orbit-copy"><span>THE FEATURED CAMPAIGN</span><h3>Form in motion</h3><p>Distinctive silhouettes. Quiet confidence.</p><a href="https://wa.me/254757817361?text=I%20would%20like%20to%20know%20more%20about%20LUXHARI">Discover the story ↗</a></div></article>
     {% endif %}
     <div class="campaign-side">
       {% if ads|length > 1 %}{% set ad2 = ads[1] %}<article class="campaign-card"><div class="campaign-card-image">{% if ad2.media_type == 'video' %}<video src="{{ ad2.media_file if ad2.media_file.startswith('http') else url_for('public.media', filename=ad2.media_file) }}" autoplay muted loop playsinline></video>{% else %}<img src="{{ ad2.media_file if ad2.media_file.startswith('http') else url_for('public.media', filename=ad2.media_file) }}" alt="{{ ad2.title }}" loading="lazy">{% endif %}</div><div class="campaign-card-copy"><span>THE SECOND EDIT</span><h3>{{ ad2.title }}</h3><p>{{ ad2.subtitle }}</p><a href="{{ ad2.link_url or 'https://wa.me/254757817361' }}" {% if ad2.link_url and ad2.link_url.startswith('http') %}target="_blank" rel="noopener"{% endif %}>Explore ↗</a></div></article>
-      {% else %}<article class="campaign-card"><div class="campaign-card-image"><img src="https://images.pexels.com/photos/28988684/pexels-photo-28988684.jpeg?auto=compress&cs=tinysrgb&w=1200" alt="Two fashion models in statement tailoring" loading="lazy"></div><div class="campaign-card-copy"><span>THE SECOND EDIT</span><h3>Made to be remembered</h3><p>Exceptional pieces, considered from every angle.</p><a href="https://wa.me/254757817361">Explore ↗</a></div></article>{% endif %}
+      {% else %}<article class="campaign-card"><div class="campaign-card-image"><img src="https://images.pexels.com/photos/35644501/pexels-photo-35644501.jpeg?auto=compress&cs=tinysrgb&w=1200" alt="Two fashion models in statement tailoring" loading="lazy"></div><div class="campaign-card-copy"><span>THE SECOND EDIT</span><h3>Made to be remembered</h3><p>Exceptional pieces, considered from every angle.</p><a href="https://wa.me/254757817361">Explore ↗</a></div></article>{% endif %}
       <div class="website-invitation"><p class="eyebrow">LUXHARI DIGITAL STUDIO</p><h3>Your next website<br><em>starts here.</em></h3><p>Let us shape a digital presence with the same attention to detail.</p><button class="button gold-button" data-open-calculator>Book a website ↗</button></div>
     </div>
   </div>
@@ -78,22 +74,34 @@
   if(!film)return;
   const clips={{ hero_video_urls|tojson }};
   if(!Array.isArray(clips)||!clips.length)return;
-  let current=0;
+  let current=0, failedAttempts=0;
   film.muted=true;
   film.playsInline=true;
   film.addEventListener('ended',function(){
     if(clips.length<2){film.currentTime=0;film.play().catch(()=>{});return;}
     current=(current+1)%clips.length;
+    failedAttempts=0;
     film.src=clips[current];
     film.load();
     film.play().catch(()=>{});
   });
   film.addEventListener('error',function(){
     if(clips.length<2)return;
+    failedAttempts++;
+    if(failedAttempts>=clips.length){
+      const status=document.querySelector('.hero-film-status');
+      if(status)status.textContent='RUNWAY FILM · RECONNECTING';
+      return;
+    }
     current=(current+1)%clips.length;
     film.src=clips[current];
     film.load();
     film.play().catch(()=>{});
+  });
+  film.addEventListener('loadeddata',function(){
+    failedAttempts=0;
+    const status=document.querySelector('.hero-film-status');
+    if(status)status.textContent='LUXHARI RUNWAY · IN MOTION';
   });
   const start=film.play();
   if(start&&typeof start.catch==='function')start.catch(()=>{

@@ -80,7 +80,11 @@ def home():
     # Only real uploaded video campaigns are allowed in the first-screen runway.
     # Multiple active clips play sequentially; still-image adverts never become slides.
     hero_ads = Advert.query.filter_by(active=True, media_type='video').order_by(Advert.sort_order.asc(), Advert.created_at.desc()).all()
-    hero_video_urls = [a.media_file if a.media_file.startswith('http') else url_for('public.media', filename=a.media_file) for a in hero_ads]
+    if hero_ads:
+        hero_video_urls = [a.media_file if a.media_file.startswith('http') else url_for('public.media', filename=a.media_file) for a in hero_ads]
+    else:
+        from .runway import runway_urls
+        hero_video_urls = runway_urls(current_app)
     uniforms = Product.query.filter_by(category='School Uniforms', archived=False).order_by(Product.featured.desc(), Product.created_at.desc()).limit(8).all()
     return render_template('home.html', products=pagination.items, pagination=pagination, categories=CATEGORIES, selected=selected, ads=ads, hero_ads=hero_ads, hero_video_urls=hero_video_urls, uniforms=uniforms)
 
@@ -141,8 +145,8 @@ def manifest():
         'short_name': 'LUXHARI',
         'start_url': '/',
         'display': 'standalone',
-        'background_color': '#111315',
-        'theme_color': '#111315',
+        'background_color': '#0d1723',
+        'theme_color': '#0d1723',
         'icons': [{'src': url_for('public.pwa_icon'), 'sizes': '192x192', 'type': 'image/png'}]
     })
 

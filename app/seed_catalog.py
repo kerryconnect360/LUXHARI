@@ -8,13 +8,14 @@ def img(pid):
 # Real photography starter pool gathered from Pexels search results.
 # The catalogue intentionally cycles a curated pool so the first deployment looks alive
 # without storing hundreds of large image binaries in the repository.
-CLOTHING_IMGS = [img(x) for x in [
-    36594454, 39296295, 31772344, 13057803, 32054829, 8619007,
-    11844471, 18794493, 15190577, 12727305, 16018021, 37945790,
-    8676432, 34959076, 38098464, 33411617, 7779227, 13314583,
-    833169, 19224974, 1075776, 31207622, 14760649, 914668,
-    8445413, 31743090, 37851062, 34299200, 977909
+# Curated Pexels photography: predominantly Black/African models in refined
+# tailoring, eveningwear and contemporary editorial looks.
+AFRICAN_MODEL_IMGS = [img(x) for x in [
+    14622793, 19809165, 30879203, 35644501, 14666436, 18160211,
+    31748403, 30938726, 33347574, 36040348, 29897139, 20548708,
+    6599121, 36040348, 19809165, 30879203, 30938726, 14622793,
 ]]
+CLOTHING_IMGS = AFRICAN_MODEL_IMGS
 MATERIAL_IMGS = [img(x) for x in [
     236748, 7774245, 37271028, 9824794, 38928524, 34634858,
     5504775, 34005900, 36299785, 4452516, 36594454, 4721513,
@@ -114,13 +115,11 @@ PRODUCT_TYPES = {
 }
 
 IMG_POOLS = {
-    'School Uniforms': [
-        'https://animet.co.ke/static/assets/sc/images/categories/school-uniforms.png',
-        'https://book2bag.com/image/book2bagpik4.webp',
-        'https://image.made-in-china.com/202f0j00ypDoHrhqgEgF/Factory-Supply-High-Quality-Unisex-Blue-Long-Sleeve-Shirts-and-Pleated-Skirts-School-Uniforms-Class-Uniforms.webp',
-        'https://sc04.alicdn.com/kf/H6d49616b0ce44b8686043bb8e51b7c26W.jpg'
-    ],
-    'Suits & Tailoring': [img(x) for x in [36594454, 39296295, 31772344, 13057803, 32054829, 8619007, 11844471, 18794493, 15190577, 12727305]],
+    'School Uniforms': [img(x) for x in [
+        6572780, 31503252, 32037766, 33782593, 5896948,
+        30606206, 34290763, 38955412, 30874116, 30874120,
+    ]],
+    'Suits & Tailoring': AFRICAN_MODEL_IMGS,
     'Beauty & Care': [
         'https://adanews.ada.org/media/et0fb25y/cosmetics-fda.jpg',
         'https://cdn.prod.website-files.com/6600e1eab90de089c2d9c9cd/66972725c450c9a11213cfd0_66747cfd3296e58719b1903a_image_bda5760a_1718902926166_1024.jpeg',
@@ -230,3 +229,37 @@ def ensure_starter_catalog():
         ),
     ))
     return made
+
+
+STARTER_IMAGE_HOSTS = (
+    "images.pexels.com", "animet.co.ke", "book2bag.com",
+    "image.made-in-china.com", "sc04.alicdn.com",
+)
+
+def refresh_starter_model_images():
+    """Refresh only known starter catalogue imagery; never touch uploaded/owner imagery."""
+    from urllib.parse import urlparse
+    pools = {
+        "School Uniforms": IMG_POOLS["School Uniforms"],
+        "Suits & Tailoring": AFRICAN_MODEL_IMGS,
+        "Clothing": AFRICAN_MODEL_IMGS,
+        "Brands / Collections": AFRICAN_MODEL_IMGS,
+        "On Model": AFRICAN_MODEL_IMGS,
+    }
+    changed = 0
+    for category, pool in pools.items():
+        items = Product.query.filter_by(category=category, archived=False).order_by(Product.id.asc()).all()
+        for item in items:
+            description = (item.description or "").lower()
+            if not any(marker in description for marker in ("starter", "illustrative starter")):
+                continue
+            current = item.image or item.external_image or ""
+            host = urlparse(current).netloc.lower() if current.startswith(("http://", "https://")) else ""
+            if host not in STARTER_IMAGE_HOSTS:
+                continue
+            image_url = pool[(item.id - 1) % len(pool)]
+            if item.image != image_url or item.external_image != image_url:
+                item.image = image_url
+                item.external_image = image_url
+                changed += 1
+    return changed

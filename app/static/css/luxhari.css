@@ -41,3 +41,16 @@ body{background:#111315;color:#f2eee7} .page-shell{overflow:hidden}.lux-header{p
 .hero-runway-video{z-index:1}
 .hero-oval-shade{z-index:2}
 .hero-oval-frame:before{z-index:4}
+/* Deployment-safe hero: the standing oval is always the first column on desktop. */
+@media(min-width:901px){.atelier-hero{grid-template-columns:minmax(320px,.92fr) minmax(390px,1.08fr)!important}.atelier-hero-visual{grid-column:1;grid-row:1}.atelier-hero-copy{grid-column:2;grid-row:1}.hero-oval-frame{width:min(100%,420px);height:min(70vh,670px)}}
+.hero-runway-video{display:block;z-index:1;object-fit:cover;object-position:center 28%;background:#1a1e21}
+.hero-oval-frame .hero-film-status{pointer-events:none}
+
+/* LUXHARI house palette: midnight navy, soft ivory and champagne gold. */
+:root{--navy:#0d1723;--navy2:#172638;--card:#142131}
+body{background:#0d1723;color:#f2eee7}
+.lux-header{background:rgba(13,23,35,.96)}
+.atelier-hero{background:radial-gradient(ellipse at 22% 48%,rgba(199,165,106,.11),transparent 42%),#0e1b2a}
+.atelier-hero-visual{background:transparent}
+.lux-contact-rail a,.lux-contact-rail button{background:rgba(13,23,35,.94)}
+.mobile-bar{background:rgba(13,23,35,.98)}

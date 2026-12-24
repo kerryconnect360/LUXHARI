@@ -1,0 +1,21 @@
+LUXHARI RUNWAY FILM ASSETS
+
+The storefront automatically attempts to cache these free-to-use Pexels video clips
+into the application's uploads folder on first homepage request. No manual download
+or Advert Studio upload is required for the built-in first-screen runway.
+
+1) cottonbro studio — Models walking down the runway while carrying woven baskets
+   https://www.pexels.com/video/models-walking-down-the-runway-while-carrying-woven-baskets-on-their-head-9511837/
+   Pexels marks this video as free to use. Portrait 2160 x 4096, 28 seconds.
+
+2) cottonbro studio — Models walking down the runway
+   https://www.pexels.com/video/models-walking-down-the-runway-while-carrying-woven-baskets-on-their-head-9511845/
+   Pexels marks this video as free to use; it is the second clip in the rotating runway playlist.
+
+The runway player uses real MP4 footage, not image slides. It plays the clips in
+sequence and repeats. If the server cannot reach Pexels, it retries on the next
+homepage request and uses the provider download URL as a temporary streaming source.
+
+The model and uniform starter photo pools use Pexels photo assets. They are
+illustrative editorial/catalogue photography and should be replaced with LUXHARI's
+actual product photographs as real inventory is confirmed.

@@ -1,6 +1,7 @@
-const CACHE = 'luxhari-public-v7';
+const CACHE = 'luxhari-public-v8';
 const STATIC = [
-  '/', '/manifest.json', '/static/css/luxhari.css', '/static/js/luxhari.js', '/static/icons/luxhari-193.png'
+  '/', '/manifest.json', '/static/css/luxhari.css?v=20261224-8',
+  '/static/js/luxhari.js?v=20261224-8', '/static/icons/luxhari-192.png'
 ];
 
 self.addEventListener('install', event => {
@@ -21,13 +22,20 @@ self.addEventListener('fetch', event => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin || isPrivate(url.pathname) || url.pathname === '/service-worker.js') return;
 
-  event.respondWith(
-    caches.match(request).then(cached => cached || fetch(request).then(response => {
-      if (response.ok && (request.destination === 'image' || request.destination === 'style' || request.destination === 'script' || url.pathname === '/' || url.pathname === '/manifest.json')) {
-        const copy = response.clone();
-        caches.open(CACHE).then(c => c.put(request, copy));
-      }
+  // Always ask the server for HTML first: never pin an old homepage after a deploy.
+  if (request.mode === 'navigate') {
+    event.respondWith(fetch(request).then(response => {
+      if (response.ok) caches.open(CACHE).then(c => c.put(request, response.clone()));
       return response;
-    }).catch(() => caches.match('/')))
-  );
+    }).catch(() => caches.match(request).then(cached => cached || caches.match('/'))));
+    return;
+  }
+
+  event.respondWith(caches.match(request).then(cached => cached || fetch(request).then(response => {
+    if (response.ok && (request.destination === 'image' || request.destination === 'style' || request.destination === 'script' || url.pathname === '/manifest.json')) {
+      const copy = response.clone();
+      caches.open(CACHE).then(c => c.put(request, copy));
+    }
+    return response;
+  }).catch(() => caches.match('/'))));
 });
