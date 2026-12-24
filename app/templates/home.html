@@ -1,34 +1,65 @@
 {% extends 'base.html' %}
 {% block content %}
-<section class="hero container">
-  <p class="eyebrow">LUXHARI / DISCOVER</p>
-  <h1>Wear what<br><em>inspires you.</em></h1>
-  <p class="hero-copy">A considered destination for school uniforms, tailored style, beautiful materials and everyday essentials.</p>
-  <div class="hero-actions"><a class="button primary" href="#wall">Explore the edit</a><a class="button ghost" href="{{ url_for('public.interests') }}">View interests</a></div>
+<section class="atelier-hero">
+  <div class="atelier-hero-copy">
+    <p class="eyebrow">LUXHARI · THE HOUSE OF STYLE</p>
+    <p class="hero-kicker">A considered world of</p>
+    <h1>Style.<br><em>Presence.</em><br>Possibility.</h1>
+    <p class="hero-copy">Distinctive fashion, considered tailoring, beautiful materials and the details that make an impression.</p>
+    <div class="hero-actions"><a class="button gold-button" href="#collections">Explore collections <span>↗</span></a><button class="button outline-button" data-open-calculator>Book a website <span>↗</span></button></div>
+    <div class="hero-footnote"><span>01 / 04</span><i></i><span>THE LUXHARI EDIT</span></div>
+  </div>
+  <div class="atelier-hero-visual">
+    <img src="https://images.pexels.com/photos/30116464/pexels-photo-30116464.jpeg?auto=compress&cs=tinysrgb&w=1800" alt="Editorial portrait of models in sculptural tailored fashion" fetchpriority="high">
+    <div class="hero-image-caption"><span>THE ART OF TAILORING</span><b>Quiet confidence, unmistakable form.</b></div>
+    <span class="hero-index">L / 01</span>
+  </div>
 </section>
-<section class="category-strip container" id="categories">
-  <a class="category-pill {% if not selected %}active{% endif %}" href="{{ url_for('public.home') }}">All</a>
-  {% for cat in categories if cat in enabled_categories and cat != 'Inspiration' %}<a class="category-pill {% if selected==cat %}active{% endif %}" href="{{ url_for('public.home', category=cat) }}">{{ cat }}</a>{% endfor %}
-</section>
-{% if ads %}<section class="luxhari-advert-screen container" aria-label="LUXHARI featured advertisements"><div class="ad-screen-heading"><p class="eyebrow">THE LUXHARI SPOTLIGHT</p><span>Featured discoveries</span></div><div class="ad-screen-grid">{% for ad in ads %}<article class="ad-screen-card">{% if ad.media_type == 'video' %}<video src="{{ ad.media_file if ad.media_file.startswith('http') else url_for('public.media', filename=ad.media_file) }}" autoplay muted loop playsinline></video>{% else %}<img src="{{ ad.media_file if ad.media_file.startswith('http') else url_for('public.media', filename=ad.media_file) }}" alt="{{ ad.title }}" loading="lazy">{% endif %}<div class="ad-screen-copy"><h3>{{ ad.title }}</h3>{% if ad.subtitle %}<p>{{ ad.subtitle }}</p>{% endif %}{% if ad.link_url %}<a href="{{ ad.link_url }}" target="_blank" rel="noopener">Discover more</a>{% else %}<a href="https://wa.me/{{ site.get('whatsapp','254757817361')|replace('+','')|replace(' ','') }}?text={{ ('I would like to know more about ' ~ ad.title)|urlencode }}" target="_blank" rel="noopener">Enquire on WhatsApp</a>{% endif %}</div></article>{% endfor %}</div></section>{% endif %}
-<section class="container" id="wall"><div class="section-head"><div><p class="eyebrow">THE COLLECTION</p><h2>{{ selected if selected else 'Discover what you love.' }}</h2></div><p class="section-note">Explore the pieces, check the price, add to your bag or enquire directly on WhatsApp.</p></div>
-<div class="masonry">
-  {% for p in products %}
-  <article class="tile {% if loop.index % 5 == 0 %}tall{% elif loop.index % 3 == 0 %}wide{% endif %}">
-    <a href="{{ url_for('public.product', product_id=p.id) }}" class="tile-media">
-      {% if p.image %}{% if p.image.startswith('http') %}<img src="{{ p.image }}" loading="lazy" alt="{{ p.name }}">{% else %}<img src="{{ url_for('public.media', filename=p.image) }}" loading="lazy" alt="{{ p.name }}">{% endif %}{% else %}<div class="image-placeholder"><span>{{ p.category }}</span><b>{{ p.name[0] }}</b></div>{% endif %}
-      <span class="tile-tag">{{ p.category }}</span>
-    </a>
-    <div class="tile-meta"><div><a href="{{ url_for('public.product', product_id=p.id) }}"><h3>{{ p.name }}</h3></a><p>{{ 'KSh {:,.2f}'.format(p.price) }}{% if p.unit_label and p.unit_label != 'item' %} / {{ p.unit_label }}{% endif %}</p></div><button class="love" data-love="{{ p.id }}" aria-label="Love {{ p.name }}">♡ <span>{{ p.loves }}</span></button></div>
-    <div class="tile-actions">{% if p.stock > 0 and not p.custom_order %}<form method="post" action="{{ url_for('public.add_cart', product_id=p.id) }}"><button class="button primary">Add to bag</button></form>{% else %}<a class="button ghost" href="{{ url_for('public.product', product_id=p.id) }}">Enquire</a>{% endif %}<a class="whatsapp-link" href="https://wa.me/{{ site.get('whatsapp','254757817361')|replace('+','')|replace(' ','') }}?text={{ ('Hello LUXHARI, I am interested in ' ~ p.name ~ ' — ' ~ ('KSh {:,.2f}'.format(p.price)))|urlencode }}" target="_blank" rel="noopener">WhatsApp</a></div>
-  </article>
-  {% else %}<div class="empty-state"><h3>The edit is waiting for its first story.</h3><p>Log into Authority to add LUXHARI's first pieces.</p></div>{% endfor %}
-</div></section>
-{% if pagination and pagination.pages > 1 %}<nav class="pagination" aria-label="Catalogue pages">
-  {% if pagination.has_prev %}<a class="button ghost" href="{{ url_for('public.home', category=selected, page=pagination.prev_num) if selected else url_for('public.home', page=pagination.prev_num) }}">Previous</a>{% endif %}
-  <span>Page {{ pagination.page }} of {{ pagination.pages }}</span>
-  {% if pagination.has_next %}<a class="button ghost" href="{{ url_for('public.home', category=selected, page=pagination.next_num) if selected else url_for('public.home', page=pagination.next_num) }}">Next</a>{% endif %}
-</nav>{% endif %}
 
-<section class="editorial-band"><div class="container editorial-grid"><div><p class="eyebrow">LUXHARI JOURNAL</p><h2>Texture, shape,<br><em>possibility.</em></h2></div><p>From the first school uniform to a beautifully tailored suit, from expressive fabrics to beauty essentials — discover the pieces, then make them yours. For custom sizing and bulk school orders, talk directly to LUXHARI.</p></div></section>
+<section class="lux-nav-band" id="collections"><div class="lux-nav-inner">
+  <a href="{{ url_for('public.home') }}"><span>$</span> All pieces</a>
+  <a href="{{ url_for('public.home', category='School Uniforms') }}"><span>$</span> Uniform atelier</a>
+  <a href="{{ url_for('public.home', category='Suits & Tailoring') }}"><span>$</span> Tailoring</a>
+  <a href="{{ url_for('public.home', category='Materials') }}"><span>$</span> Fabrics</a>
+  <a href="{{ url_for('public.home', category='Beauty & Care') }}"><span>$</span> Beauty</a>
+  <a href="{{ url_for('public.home', category='Clothing') }}"><span>$</span> Fashion</a>
+</div></section>
+
+{% if uniforms and (not selected or selected == 'School Uniforms') %}
+<section class="uniform-feature container" id="uniform-atelier">
+  <div class="section-head luxe-section-head"><div><p class="eyebrow">THE UNIFORM ATELIER</p><h2>Everyday, <em>exceptional.</em></h2><p class="section-sub">A complete wardrobe for the school year — from the first shirt to the finishing details.</p></div><a class="text-gold-link" href="{{ url_for('public.home', category='School Uniforms') }}">View all uniforms ↗</a></div>
+  <div class="uniform-grid">
+  {% for p in uniforms %}<article class="uniform-card"><a class="uniform-photo" href="{{ url_for('public.product', product_id=p.id) }}">{% if p.image %}<img src="{{ p.image if p.image.startswith('http') else url_for('public.media', filename=p.image) }}" alt="{{ p.name }}" loading="lazy">{% else %}<div class="uniform-placeholder">L</div>{% endif %}<span>UNIFORM ATELIER</span></a><div class="uniform-card-info"><div><a href="{{ url_for('public.product', product_id=p.id) }}"><h3>{{ p.name }}</h3></a><p>KSh {{ '{:,.0f}'.format(p.price) }}{% if p.unit_label and p.unit_label != 'item' %} / {{ p.unit_label }}{% endif %}</p></div><a class="uniform-arrow" href="{{ url_for('public.product', product_id=p.id) }}" aria-label="View {{ p.name }}">↗</a></div></article>{% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<section class="campaign-world container" aria-label="LUXHARI campaign advertising">
+  <div class="campaign-heading"><p class="eyebrow">THE LUXHARI CAMPAIGN ROOM</p><span>VISUAL STORIES · 2026</span></div>
+  <div class="campaign-layout">
+    {% if ads|length > 0 %}{% set ad = ads[0] %}
+    <article class="campaign-orbit"><div class="orbit-image">{% if ad.media_type == 'video' %}<video src="{{ ad.media_file if ad.media_file.startswith('http') else url_for('public.media', filename=ad.media_file) }}" autoplay muted loop playsinline></video>{% else %}<img src="{{ ad.media_file if ad.media_file.startswith('http') else url_for('public.media', filename=ad.media_file) }}" alt="{{ ad.title }}" loading="lazy">{% endif %}</div><div class="orbit-ring"></div><div class="orbit-copy"><span>THE FEATURED CAMPAIGN</span><h3>{{ ad.title }}</h3><p>{{ ad.subtitle or 'A study in style, detail and distinction.' }}</p><a href="{{ ad.link_url or 'https://wa.me/254757817361?text=I%20would%20like%20to%20know%20more%20about%20the%20LUXHARI%20campaign' }}" {% if ad.link_url and ad.link_url.startswith('http') %}target="_blank" rel="noopener"{% endif %}>Discover the story ↗</a></div></article>
+    {% else %}
+    <article class="campaign-orbit"><div class="orbit-image"><img src="https://images.pexels.com/photos/30116464/pexels-photo-30116464.jpeg?auto=compress&cs=tinysrgb&w=1800" alt="Models in sculptural tailoring"></div><div class="orbit-ring"></div><div class="orbit-copy"><span>THE FEATURED CAMPAIGN</span><h3>Form in motion</h3><p>Distinctive silhouettes. Quiet confidence.</p><a href="https://wa.me/254757817361?text=I%20would%20like%20to%20know%20more%20about%20LUXHARI">Discover the story ↗</a></div></article>
+    {% endif %}
+    <div class="campaign-side">
+      {% if ads|length > 1 %}{% set ad2 = ads[1] %}<article class="campaign-card"><div class="campaign-card-image">{% if ad2.media_type == 'video' %}<video src="{{ ad2.media_file if ad2.media_file.startswith('http') else url_for('public.media', filename=ad2.media_file) }}" autoplay muted loop playsinline></video>{% else %}<img src="{{ ad2.media_file if ad2.media_file.startswith('http') else url_for('public.media', filename=ad2.media_file) }}" alt="{{ ad2.title }}" loading="lazy">{% endif %}</div><div class="campaign-card-copy"><span>THE SECOND EDIT</span><h3>{{ ad2.title }}</h3><p>{{ ad2.subtitle }}</p><a href="{{ ad2.link_url or 'https://wa.me/254757817361' }}" {% if ad2.link_url and ad2.link_url.startswith('http') %}target="_blank" rel="noopener"{% endif %}>Explore ↗</a></div></article>
+      {% else %}<article class="campaign-card"><div class="campaign-card-image"><img src="https://images.pexels.com/photos/28988684/pexels-photo-28988684.jpeg?auto=compress&cs=tinysrgb&w=1200" alt="Two fashion models in statement tailoring" loading="lazy"></div><div class="campaign-card-copy"><span>THE SECOND EDIT</span><h3>Made to be remembered</h3><p>Exceptional pieces, considered from every angle.</p><a href="https://wa.me/254757817361">Explore ↗</a></div></article>{% endif %}
+      <div class="website-invitation"><p class="eyebrow">LUXHARI DIGITAL STUDIO</p><h3>Your next website<br><em>starts here.</em></h3><p>Let us shape a digital presence with the same attention to detail.</p><button class="button gold-button" data-open-calculator>Book a website ↗</button></div>
+    </div>
+  </div>
+</section>
+
+<section class="container catalogue-section" id="wall"><div class="section-head luxe-section-head"><div><p class="eyebrow">THE COLLECTION</p><h2>{{ selected if selected else 'Objects of desire.' }}</h2><p class="section-sub">Selected pieces, beautiful materials and everyday essentials. Make them yours.</p></div><span class="catalogue-count">{{ pagination.total }} PIECES</span></div>
+<div class="masonry luxe-masonry">
+  {% for p in products %}{% if p.category != 'Inspiration' %}
+  <article class="tile luxe-tile {% if loop.index % 7 == 0 %}tall{% elif loop.index % 3 == 0 %}wide{% endif %}">
+    <a href="{{ url_for('public.product', product_id=p.id) }}" class="tile-media">{% if p.image %}<img src="{{ p.image if p.image.startswith('http') else url_for('public.media', filename=p.image) }}" loading="lazy" alt="{{ p.name }}">{% else %}<div class="image-placeholder"><span>{{ p.category }}</span><b>{{ p.name[0] }}</b></div>{% endif %}<span class="tile-tag">{{ p.category }}</span></a>
+    <div class="tile-meta"><div><a href="{{ url_for('public.product', product_id=p.id) }}"><h3>{{ p.name }}</h3></a><p>KSh {{ '{:,.2f}'.format(p.price) }}{% if p.unit_label and p.unit_label != 'item' %} / {{ p.unit_label }}{% endif %}</p></div><button class="love" data-love="{{ p.id }}" aria-label="Love {{ p.name }}">♡ <span>{{ p.loves }}</span></button></div>
+    <div class="tile-actions">{% if p.stock > 0 and not p.custom_order %}<form method="post" action="{{ url_for('public.add_cart', product_id=p.id) }}"><button class="button primary">Add to bag</button></form>{% else %}<a class="button ghost" href="{{ url_for('public.product', product_id=p.id) }}">Enquire</a>{% endif %}<a class="whatsapp-link" href="https://wa.me/{{ site.get('whatsapp','254757817361')|replace('+','')|replace(' ','') }}?text={{ ('Hello LUXHARI, I am interested in ' ~ p.name ~ ' — ' ~ ('KSh {:,.2f}'.format(p.price)))|urlencode }}" target="_blank" rel="noopener">WhatsApp ↗</a></div>
+  </article>{% endif %}{% else %}<div class="empty-state"><h3>The edit is waiting for its first story.</h3><p>Log into Authority to add LUXHARI's first pieces.</p></div>{% endfor %}
+</div></section>
+{% if pagination and pagination.pages > 1 %}<nav class="pagination" aria-label="Catalogue pages">{% if pagination.has_prev %}<a class="button ghost" href="{{ url_for('public.home', category=selected, page=pagination.prev_num) if selected else url_for('public.home', page=pagination.prev_num) }}">Previous</a>{% endif %}<span>Page {{ pagination.page }} of {{ pagination.pages }}</span>{% if pagination.has_next %}<a class="button ghost" href="{{ url_for('public.home', category=selected, page=pagination.next_num) if selected else url_for('public.home', page=pagination.next_num) }}">Next</a>{% endif %}</nav>{% endif %}
+
+<section class="closing-editorial"><div class="container closing-grid"><p class="eyebrow">THE LUXHARI STANDARD</p><h2>Made for the<br><em>lasting impression.</em></h2><div><p>From school essentials to refined tailoring, expressive materials and beauty — discover a world shaped by detail.</p><a class="text-gold-link" href="https://wa.me/254757817361?text=Hello%20LUXHARI%2C%20I%20would%20like%20to%20make%20an%20enquiry." target="_blank" rel="noopener">Speak with our team ↗</a></div></div></section>
 {% endblock %}

@@ -74,3 +74,13 @@ class Advert(db.Model):
     active = db.Column(db.Boolean, default=True)
     sort_order = db.Column(db.Integer, default=0)
     created_at = db.Column(db.DateTime(timezone=True), default=utcnow)
+
+
+class CustomerMessage(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(180), nullable=False, default='Guest')
+    email = db.Column(db.String(180), nullable=False)
+    subject = db.Column(db.String(220), default='Website enquiry')
+    message = db.Column(db.Text, nullable=False)
+    status = db.Column(db.String(30), default='New')
+    created_at = db.Column(db.DateTime(timezone=True), default=utcnow)

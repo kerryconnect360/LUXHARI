@@ -6,7 +6,7 @@ from decimal import Decimal
 from flask import Blueprint, current_app, render_template, request, redirect, url_for, session, flash, send_from_directory, abort, jsonify, Response
 from werkzeug.utils import secure_filename
 from . import db
-from .models import Product, Order, OrderItem, Setting, SiteVisit, Advert
+from .models import Product, Order, OrderItem, Setting, SiteVisit, Advert, CustomerMessage
 
 public_bp = Blueprint('public', __name__)
 admin_bp = Blueprint('admin', __name__)
@@ -77,7 +77,23 @@ def home():
     page = max(1, request.args.get('page', 1, type=int) or 1)
     pagination = query.order_by(Product.featured.desc(), Product.created_at.desc()).paginate(page=page, per_page=48, error_out=False)
     ads = Advert.query.filter_by(active=True).order_by(Advert.sort_order.asc(), Advert.created_at.desc()).limit(2).all()
-    return render_template('home.html', products=pagination.items, pagination=pagination, categories=CATEGORIES, selected=selected, ads=ads)
+    uniforms = Product.query.filter_by(category='School Uniforms', archived=False).order_by(Product.featured.desc(), Product.created_at.desc()).limit(8).all()
+    return render_template('home.html', products=pagination.items, pagination=pagination, categories=CATEGORIES, selected=selected, ads=ads, uniforms=uniforms)
+
+
+@public_bp.post('/message')
+def send_message():
+    name = request.form.get('name', '').strip() or 'Guest'
+    email = request.form.get('email', '').strip()
+    subject = request.form.get('subject', '').strip() or 'Website enquiry'
+    message = request.form.get('message', '').strip()
+    if not email or '@' not in email or len(message) < 4:
+        flash('Please enter a valid email and a message so our team can reply.', 'error')
+        return redirect(request.referrer or url_for('public.home'))
+    db.session.add(CustomerMessage(name=name[:180], email=email[:180], subject=subject[:220], message=message[:5000]))
+    db.session.commit()
+    flash('Your message has reached LUXHARI. We will be in touch.', 'success')
+    return redirect(request.referrer or url_for('public.home'))
 
 
 @public_bp.get('/robots.txt')
@@ -121,8 +137,8 @@ def manifest():
         'short_name': 'LUXHARI',
         'start_url': '/',
         'display': 'standalone',
-        'background_color': '#07111c',
-        'theme_color': '#07111c',
+        'background_color': '#111315',
+        'theme_color': '#111315',
         'icons': [{'src': url_for('public.pwa_icon'), 'sizes': '192x192', 'type': 'image/png'}]
     })
 
@@ -338,6 +354,7 @@ def dashboard():
         'visitors_today': SiteVisit.query.filter_by(visit_date=__import__('datetime').date.today().isoformat()).count(),
         'visitors_total': SiteVisit.query.count(),
         'active_ads': Advert.query.filter_by(active=True).count(),
+        'new_messages': CustomerMessage.query.filter_by(status='New').count(),
     }
     recent = Order.query.order_by(Order.created_at.desc()).limit(8).all()
     low_stock = Product.query.filter(Product.archived.is_(False), Product.stock <= 3).order_by(Product.stock.asc()).limit(8).all()
@@ -428,6 +445,22 @@ def update_order(order_id):
     db.session.commit()
     flash('Order updated.', 'success')
     return redirect(url_for('admin.orders'))
+
+
+@admin_bp.get('/inbox')
+@admin_required
+def inbox():
+    messages = CustomerMessage.query.order_by(CustomerMessage.created_at.desc()).all()
+    return render_template('admin/inbox.html', messages=messages)
+
+
+@admin_bp.post('/inbox/<int:message_id>/status')
+@admin_required
+def update_message_status(message_id):
+    item = CustomerMessage.query.get_or_404(message_id)
+    item.status = request.form.get('status', 'New') if request.form.get('status') in {'New', 'Read', 'Replied'} else 'New'
+    db.session.commit()
+    return redirect(url_for('admin.inbox'))
 
 
 @admin_bp.route('/advertising', methods=['GET', 'POST'])

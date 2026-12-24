@@ -1,4 +1,4 @@
-const CACHE = 'luxhari-public-v3';
+const CACHE = 'luxhari-public-v4';
 const STATIC = [
   '/', '/manifest.json', '/static/css/luxhari.css', '/static/js/luxhari.js', '/static/icons/luxhari-192.png'
 ];

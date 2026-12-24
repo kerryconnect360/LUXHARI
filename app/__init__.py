@@ -69,10 +69,37 @@ def create_app():
             category_setting.value = ','.join(current_categories)
         from .seed_catalog import ensure_starter_catalog
         ensure_starter_catalog()
+        # Replace the conspicuous starter pink mini-dress looks with calmer, real-model editorial references.
+        from .models import Product
+        editorial_replacements = {
+            'Look 05 — Rose Evening': ('Look 05 — Ivory Atelier', 'https://images.pexels.com/photos/28988684/pexels-photo-28988684.jpeg?auto=compress&cs=tinysrgb&w=1200'),
+            'Look 07 — Statement Pink': ('Look 07 — Quiet Blue', 'https://images.pexels.com/photos/30116464/pexels-photo-30116464.jpeg?auto=compress&cs=tinysrgb&w=1200'),
+        }
+        for old_name, (new_name, image_url) in editorial_replacements.items():
+            starter_piece = Product.query.filter_by(name=old_name).first()
+            if starter_piece and (starter_piece.description or '').startswith('Starter on-model look'):
+                starter_piece.name = new_name
+                starter_piece.image = image_url
+                starter_piece.external_image = image_url
+                starter_piece.description = 'Editorial starter look photographed on a real fashion model. Confirm the exact garment, styling, size and final price with LUXHARI before ordering.'
         from .models import Advert
+        # Seed only the two original starter campaigns. Existing owner-created campaigns remain untouched.
         if Advert.query.count() == 0:
-            db.session.add(Advert(title='The School Uniform Edit', subtitle='Thoughtful essentials for every school day.', media_file='https://animet.co.ke/static/assets/sc/images/categories/school-uniforms.png', media_type='image', link_url='/ ?category=School%20Uniforms'.replace(' ', ''), active=True, sort_order=0))
-            db.session.add(Advert(title='Fabric, Form & Tailoring', subtitle='Discover beautiful materials and considered tailoring.', media_file='https://www.sahnifabrics.com/cdn/shop/collections/1_b7b6eefd-a982-4cbc-9f73-9dbf2dc74ce7.png?v=1758694549', media_type='image', link_url='/?category=Suits%20%26%20Tailoring', active=True, sort_order=1))
+            db.session.add(Advert(title='Sculpted Form', subtitle='A study in modern tailoring and quiet confidence.', media_file='https://images.pexels.com/photos/30116464/pexels-photo-30116464.jpeg?auto=compress&cs=tinysrgb&w=1800', media_type='image', link_url='/?category=Suits%20%26%20Tailoring', active=True, sort_order=0))
+            db.session.add(Advert(title='The Atelier Portrait', subtitle='Distinctive style, considered from every angle.', media_file='https://images.pexels.com/photos/28988684/pexels-photo-28988684.jpeg?auto=compress&cs=tinysrgb&w=1200', media_type='image', link_url='/?category=Clothing', active=True, sort_order=1))
+        else:
+            starter_one = Advert.query.filter_by(title='The School Uniform Edit').first()
+            if starter_one and 'animet.co.ke' in (starter_one.media_file or ''):
+                starter_one.title = 'Sculpted Form'
+                starter_one.subtitle = 'A study in modern tailoring and quiet confidence.'
+                starter_one.media_file = 'https://images.pexels.com/photos/30116464/pexels-photo-30116464.jpeg?auto=compress&cs=tinysrgb&w=1800'
+                starter_one.link_url = '/?category=Suits%20%26%20Tailoring'
+            starter_two = Advert.query.filter_by(title='Fabric, Form & Tailoring').first()
+            if starter_two and 'sahnifabrics.com' in (starter_two.media_file or ''):
+                starter_two.title = 'The Atelier Portrait'
+                starter_two.subtitle = 'Distinctive style, considered from every angle.'
+                starter_two.media_file = 'https://images.pexels.com/photos/28988684/pexels-photo-28988684.jpeg?auto=compress&cs=tinysrgb&w=1200'
+                starter_two.link_url = '/?category=Clothing'
         db.session.commit()
 
     @app.context_processor
