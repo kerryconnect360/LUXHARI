@@ -40,7 +40,7 @@ def create_app():
     def set_request_upload_limit():
         # Flask 3.1 supports a per-request limit. Backup archives may be larger,
         # but the larger limit is not inherited by ordinary storefront uploads.
-        request.max_content_length = (500 if request.endpoint == 'admin.restore_backup' else 100) * 1024 * 1024
+        request.max_content_length = (500 if request.endpoint in {'admin.restore_backup', 'admin.restore_sqlite_backup'} else 100) * 1024 * 1024
 
     db.init_app(app)
 
@@ -103,6 +103,7 @@ def create_app():
             'contact_email': '',
             'delivery_text': 'Delivery options and timing are confirmed after checkout.',
             'payment_instructions': 'Make your payment using the details shown below, then enter your payment reference.',
+            'screen_recorder_enabled': '1',
             'payment_image': '',
             'logo': '',
             "categories_enabled": "School Uniforms,School Uniform Materials,Women\'s Fashion,Men\'s Fashion,Wedding & Occasion,Suits & Tailoring,Clothing,Brands / Collections,Materials,Home & Living,Carpets & Rugs,Curtains & Blinds,Accessories,Watches & Jewellery,Bags & Accessories,Footwear,Beauty & Care,On Model,Inspiration",

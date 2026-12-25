@@ -1,0 +1,24 @@
+{% extends 'admin/layout.html' %}
+{% block admin_content %}
+<div class="admin-top"><div><p class="eyebrow">AUTHORITY · CREATIVE TOOLS</p><h1>Presentation &amp; Screen Recording Studio</h1><p class="admin-subtitle">Capture polished LUXHARI website demonstrations using your browser’s built-in screen-sharing permission.</p></div></div>
+<section class="presentation-studio-card">
+  <div class="presentation-studio-mark">L</div>
+  <div class="presentation-studio-copy">
+    <p class="eyebrow">PRIVATE · BROWSER-BASED · LOCAL DOWNLOAD</p>
+    <h2>Your LUXHARI showcase, recorded your way.</h2>
+    <p>Open the compact recording controller in its own browser window. Keep it open while you browse the public storefront, move between collections and demonstrate product pages in the tab or window you choose in the browser sharing picker.</p>
+    <div class="presentation-studio-points"><span>Browser screen picker</span><span>Pause &amp; resume</span><span>Optional tab audio and microphone</span><span>Save directly to your PC</span></div>
+    {% if recorder_enabled %}
+      <button class="button primary" type="button" onclick="if(window.luxhariRecorderWindow&amp;&amp;!window.luxhariRecorderWindow.closed){window.luxhariRecorderWindow.focus();}else{window.luxhariRecorderWindow=window.open('{{ url_for('admin.recorder') }}','luxhariScreenRecorder','popup=yes,width=450,height=710,resizable=yes,scrollbars=yes');}">Open recording controller</button>
+      <span class="recorder-access-status is-enabled">Recorder access is enabled</span>
+    {% else %}
+      <span class="recorder-access-status is-disabled">Recorder access is disabled</span>
+    {% endif %}
+  </div>
+  <form class="recorder-access-control" method="post" action="{{ url_for('admin.update_recorder_access') }}">
+    <div><b>Authority access</b><small>{% if recorder_enabled %}The controller is currently available to Authority.{% else %}The controller is blocked until access is enabled.{% endif %}</small></div>
+    {% if recorder_enabled %}<input type="hidden" name="enabled" value="0"><button class="button secondary" type="submit">Disable recorder</button>{% else %}<input type="hidden" name="enabled" value="1"><button class="button primary" type="submit">Enable recorder</button>{% endif %}
+  </form>
+</section>
+<section class="admin-panel recorder-privacy-panel"><div class="panel-head"><h2>Privacy and capture behaviour</h2><span class="status-chip">Permission required</span></div><p>Nothing is captured until you press <b>Start recording</b> inside the controller and approve the browser’s native sharing picker. The browser shows its own sharing indicator, and you can stop immediately from the controller or the browser’s sharing controls. Recordings stay in browser memory until you download them; this feature does not upload video to LUXHARI.</p></section>
+{% endblock %}

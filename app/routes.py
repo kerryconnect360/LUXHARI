@@ -4,8 +4,10 @@ import hmac
 import json
 import zipfile
 import shutil
+import sqlite3
+import tempfile
 from io import BytesIO
-from datetime import datetime, date
+from datetime import datetime, date, timezone
 from functools import wraps
 from decimal import Decimal
 from flask import Blueprint, current_app, render_template, request, redirect, url_for, session, flash, send_from_directory, abort, jsonify, Response
@@ -460,6 +462,37 @@ def logout():
     return redirect(url_for('public.home'))
 
 
+@admin_bp.get('/presentation-studio')
+@admin_required
+def presentation_studio():
+    enabled = get_setting('screen_recorder_enabled', '1') == '1'
+    return render_template('admin/presentation_studio.html', recorder_enabled=enabled)
+
+
+@admin_bp.post('/presentation-studio/access')
+@admin_required
+def update_recorder_access():
+    enabled = request.form.get('enabled') == '1'
+    setting = Setting.query.filter_by(key='screen_recorder_enabled').first()
+    if setting is None:
+        setting = Setting(key='screen_recorder_enabled', value='1' if enabled else '0')
+        db.session.add(setting)
+    else:
+        setting.value = '1' if enabled else '0'
+    db.session.commit()
+    flash('Screen recording access enabled.' if enabled else 'Screen recording access disabled.', 'success')
+    return redirect(url_for('admin.presentation_studio'))
+
+
+@admin_bp.get('/recorder')
+@admin_required
+def recorder():
+    if get_setting('screen_recorder_enabled', '1') != '1':
+        flash('The Presentation & Screen Recording Studio is currently disabled.', 'error')
+        return redirect(url_for('admin.presentation_studio'))
+    return render_template('admin/recorder.html')
+
+
 @admin_bp.get('/')
 @admin_required
 def dashboard():
@@ -730,6 +763,253 @@ def _backup_payload():
         'created_at': datetime.utcnow().isoformat() + 'Z',
         'tables': tables,
     }
+
+
+def _create_sqlite_snapshot(destination_path):
+    """Create a portable SQLite copy of every table registered by this Flask app."""
+    from sqlalchemy import create_engine
+
+    if db.engine.dialect.name == 'sqlite':
+        # SQLite's online backup API safely snapshots even a live database and preserves
+        # all tables/indexes without copying an open database file byte-for-byte.
+        source_proxy = db.engine.raw_connection()
+        target = sqlite3.connect(destination_path)
+        try:
+            source_proxy.driver_connection.backup(target)
+        finally:
+            target.close()
+            source_proxy.close()
+        return
+
+    # Production may use PostgreSQL. In that case, mirror every application metadata
+    # table and row into SQLite so the owner still receives a genuine .sqlite backup.
+    snapshot_engine = create_engine('sqlite:///' + destination_path)
+    try:
+        db.metadata.create_all(snapshot_engine)
+        with db.engine.connect() as source, snapshot_engine.begin() as target:
+            for table in db.metadata.sorted_tables:
+                result = source.execute(table.select())
+                while True:
+                    batch = result.mappings().fetchmany(500)
+                    if not batch:
+                        break
+                    target.execute(table.insert(), [dict(row) for row in batch])
+    finally:
+        snapshot_engine.dispose()
+
+
+def _safe_backup_media_members(archive):
+    media_members = []
+    seen_paths = set()
+    total_media_bytes = 0
+    for info in archive.infolist():
+        if info.is_dir() or not info.filename.startswith('uploads/'):
+            continue
+        normalized = info.filename.replace('\\', '/')
+        parts = normalized.split('/')
+        if any(part in {'', '.', '..'} for part in parts) or normalized.startswith('/'):
+            raise ValueError('The backup contains an unsafe media path.')
+        if normalized in seen_paths:
+            raise ValueError('The backup contains a duplicate media path.')
+        seen_paths.add(normalized)
+        total_media_bytes += info.file_size
+        if info.file_size > 100 * 1024 * 1024 or total_media_bytes > 500 * 1024 * 1024:
+            raise ValueError('The backup contains media larger than the supported restore limit.')
+        media_members.append(info)
+    return media_members
+
+
+def _restore_sqlite_snapshot(sqlite_path):
+    """Validate a SQLite snapshot, then transactionally restore all app tables."""
+    from sqlalchemy import DateTime, create_engine, inspect
+
+    # Reject truncated, corrupt or non-SQLite uploads before touching live data.
+    check = sqlite3.connect(sqlite_path)
+    try:
+        integrity = check.execute('PRAGMA integrity_check').fetchone()
+        if not integrity or integrity[0] != 'ok':
+            raise ValueError('The selected SQLite database failed its integrity check.')
+    finally:
+        check.close()
+
+    source_engine = create_engine('sqlite:///' + sqlite_path)
+    try:
+        inspector = inspect(source_engine)
+        source_tables = {name for name in inspector.get_table_names() if not name.startswith('sqlite_')}
+        expected_tables = set(db.metadata.tables.keys())
+        missing = expected_tables - source_tables
+        unexpected = source_tables - expected_tables
+        if missing:
+            raise ValueError('The SQLite backup is missing application tables: ' + ', '.join(sorted(missing)))
+        if unexpected:
+            raise ValueError('This project version cannot safely restore unknown tables: ' + ', '.join(sorted(unexpected)))
+
+        for table in db.metadata.sorted_tables:
+            source_columns = {column['name'] for column in inspector.get_columns(table.name)}
+            expected_columns = {column.name for column in table.columns}
+            if source_columns != expected_columns:
+                raise ValueError(f'The SQLite backup schema for {table.name} does not match this LUXHARI version.')
+
+        source_connection = source_engine.connect()
+        target_connection = db.engine.connect()
+        transaction = target_connection.begin()
+        try:
+            ordered_tables = list(db.metadata.sorted_tables)
+            for table in reversed(ordered_tables):
+                target_connection.execute(table.delete())
+            for table in ordered_tables:
+                result = source_connection.execute(table.select())
+                while True:
+                    batch = result.mappings().fetchmany(500)
+                    if not batch:
+                        break
+                    cooked_batch = []
+                    for row in batch:
+                        cooked = dict(row)
+                        for column in table.columns:
+                            value = cooked.get(column.name)
+                            if (value is not None and isinstance(column.type, DateTime)
+                                    and getattr(column.type, 'timezone', False) and isinstance(value, datetime)
+                                    and value.tzinfo is None):
+                                cooked[column.name] = value.replace(tzinfo=timezone.utc)
+                        cooked_batch.append(cooked)
+                    target_connection.execute(table.insert(), cooked_batch)
+            if target_connection.dialect.name == 'postgresql':
+                for table in ordered_tables:
+                    if 'id' in table.columns:
+                        table_name = table.name
+                        statement = (
+                            "SELECT setval(pg_get_serial_sequence('" + table_name + "', 'id'), "
+                            "COALESCE((SELECT MAX(id) FROM " + table_name + "), 1), true)"
+                        )
+                        target_connection.exec_driver_sql(statement)
+            transaction.commit()
+        except Exception:
+            transaction.rollback()
+            raise
+        finally:
+            source_connection.close()
+            target_connection.close()
+    finally:
+        source_engine.dispose()
+
+
+@admin_bp.get('/backups/sqlite/download')
+@admin_required
+def download_sqlite_backup():
+    with tempfile.TemporaryDirectory(prefix='luxhari-sqlite-backup-') as workdir:
+        sqlite_path = os.path.join(workdir, 'database.sqlite')
+        _create_sqlite_snapshot(sqlite_path)
+        archive = BytesIO()
+        upload_root = os.path.realpath(current_app.config['UPLOAD_FOLDER'])
+        with zipfile.ZipFile(archive, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=3) as zf:
+            zf.write(sqlite_path, 'database.sqlite')
+            manifest = {
+                'format': 'luxhari-sqlite-full-backup',
+                'version': 1,
+                'created_at': datetime.utcnow().isoformat() + 'Z',
+                'database_file': 'database.sqlite',
+                'tables': list(db.metadata.tables.keys()),
+                'includes_uploads': True,
+            }
+            zf.writestr('BACKUP-MANIFEST.json', json.dumps(manifest, ensure_ascii=False, indent=2))
+            for root, _dirs, files in os.walk(upload_root):
+                for filename in files:
+                    full_path = os.path.join(root, filename)
+                    resolved = os.path.realpath(full_path)
+                    if os.path.commonpath([upload_root, resolved]) != upload_root or not os.path.isfile(resolved):
+                        continue
+                    relative = os.path.relpath(resolved, upload_root).replace(os.sep, '/')
+                    if relative.startswith('../') or relative.startswith('/'):
+                        continue
+                    zf.write(resolved, 'uploads/' + relative)
+        archive.seek(0)
+        stamp = datetime.utcnow().strftime('%Y%m%d-%H%M%S')
+        return current_app.response_class(
+            archive.getvalue(),
+            mimetype='application/zip',
+            headers={
+                'Content-Disposition': f'attachment; filename="luxhari-full-sqlite-backup-{stamp}.zip"',
+                'Cache-Control': 'no-store',
+            },
+        )
+
+
+@admin_bp.post('/backups/sqlite/restore')
+@admin_required
+def restore_sqlite_backup():
+    upload = request.files.get('sqlite_backup_file')
+    if not upload or not upload.filename:
+        flash('Choose a SQLite backup ZIP or .sqlite file first.', 'error')
+        return redirect(url_for('admin.backups'))
+    if request.form.get('confirm_text', '').strip() != 'RESTORE':
+        flash('For safety, type RESTORE exactly before replacing the current database records.', 'error')
+        return redirect(url_for('admin.backups'))
+
+    try:
+        if request.content_length and request.content_length > 500 * 1024 * 1024:
+            raise ValueError('The backup exceeds the 500 MB restore limit.')
+        with tempfile.TemporaryDirectory(prefix='luxhari-sqlite-restore-') as workdir:
+            sqlite_path = os.path.join(workdir, 'database.sqlite')
+            archive_path = os.path.join(workdir, 'uploaded-backup.zip')
+            staging_root = os.path.realpath(os.path.join(workdir, 'staged-uploads'))
+            staged_media = []
+            filename = upload.filename.lower()
+            is_standalone_sqlite = filename.endswith(('.sqlite', '.sqlite3', '.db'))
+
+            if is_standalone_sqlite:
+                with open(sqlite_path, 'wb') as target:
+                    shutil.copyfileobj(upload.stream, target)
+            else:
+                with open(archive_path, 'wb') as target:
+                    shutil.copyfileobj(upload.stream, target)
+                try:
+                    with zipfile.ZipFile(archive_path, 'r') as archive:
+                        db_members = [info for info in archive.infolist() if info.filename == 'database.sqlite' and not info.is_dir()]
+                        if len(db_members) != 1:
+                            raise ValueError('The ZIP must contain exactly one database.sqlite file.')
+                        if db_members[0].file_size > 500 * 1024 * 1024:
+                            raise ValueError('The SQLite database exceeds the supported restore limit.')
+                        media_members = _safe_backup_media_members(archive)
+                        total_uncompressed = db_members[0].file_size + sum(info.file_size for info in media_members)
+                        if total_uncompressed > 500 * 1024 * 1024:
+                            raise ValueError('The combined database and uploaded media exceed the 500 MB restore limit.')
+                        with archive.open(db_members[0]) as source, open(sqlite_path, 'wb') as target:
+                            shutil.copyfileobj(source, target)
+
+                        # Stage and fully read every media file before touching live records.
+                        upload_root = os.path.realpath(current_app.config['UPLOAD_FOLDER'])
+                        for info in media_members:
+                            relative = info.filename[len('uploads/'):]
+                            staged_path = os.path.realpath(os.path.join(staging_root, *relative.split('/')))
+                            destination = os.path.realpath(os.path.join(upload_root, *relative.split('/')))
+                            if (os.path.commonpath([staging_root, staged_path]) != staging_root
+                                    or os.path.commonpath([upload_root, destination]) != upload_root):
+                                raise ValueError('A media file resolved outside the uploads directory.')
+                            os.makedirs(os.path.dirname(staged_path), exist_ok=True)
+                            with archive.open(info) as source, open(staged_path, 'wb') as target:
+                                shutil.copyfileobj(source, target)
+                            staged_media.append((staged_path, destination))
+                except zipfile.BadZipFile:
+                    raise ValueError('Choose a valid LUXHARI SQLite backup ZIP or SQLite database file.')
+
+            # Validate the complete database before it can replace live records.
+            _restore_sqlite_snapshot(sqlite_path)
+
+            # Restore media additively; paths absent from the archive are left untouched.
+            for staged_path, destination in staged_media:
+                os.makedirs(os.path.dirname(destination), exist_ok=True)
+                shutil.copyfile(staged_path, destination)
+
+            if is_standalone_sqlite:
+                flash('SQLite database restored. Uploaded files were not part of this standalone .sqlite file.', 'success')
+            else:
+                flash('Full SQLite backup restored, including database records and backed-up uploads. Other existing uploads were kept.', 'success')
+    except Exception as exc:
+        db.session.rollback()
+        current_app.logger.exception('LUXHARI SQLite backup restore failed')
+        flash(f'SQLite restore failed: {exc}', 'error')
+    return redirect(url_for('admin.backups'))
 
 
 @admin_bp.get('/backups')
