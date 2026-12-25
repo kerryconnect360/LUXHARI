@@ -1,12 +1,46 @@
 {% extends 'base.html' %}
 {% block content %}
 <section class="product-page container">
-  <div class="product-visual">{% if product.image %}{% if product.image.startswith('http') %}<img src="{{ product.image }}" alt="{{ product.name }}">{% else %}<img src="{{ url_for('public.media', filename=product.image) }}" alt="{{ product.name }}">{% endif %}{% else %}<div class="product-placeholder"><span>{{ product.category }}</span><strong>{{ product.name[0] }}</strong></div>{% endif %}</div>
-  <div class="product-info"><p class="eyebrow">{{ product.category }} / {{ product.product_type }}</p><h1>{{ product.name }}</h1><div class="price">KSh {{ '{:,.2f}'.format(product.price) }}{% if product.unit_label != 'item' %}<span> / {{ product.unit_label }}</span>{% endif %}</div><p class="description">{{ product.description }}</p>{% if product.sizes %}<p class="meta-line"><b>Sizes</b> {{ product.sizes }}</p>{% endif %}{% if product.colors %}<p class="meta-line"><b>Colours</b> {{ product.colors }}</p>{% endif %}<p class="meta-line"><b>Availability</b> {{ product.stock|round(0)|int }} {{ product.unit_label }}{% if product.custom_order %} · Made to order{% endif %}</p>
-    {% if product.custom_order %}<a class="button primary full" href="https://wa.me/{{ site.get('whatsapp','')|replace('+','')|replace(' ','') }}?text=I%20would%20like%20a%20custom%20order%20for%20{{ product.name|urlencode }}" target="_blank" rel="noopener">Request custom order</a>{% elif product.stock > 0 %}<form method="post" action="{{ url_for('public.add_cart', product_id=product.id) }}" class="product-buy-form">{% if product.sizes or product.colors %}<label>Choose size / colour<input name="variant" placeholder="e.g. Medium · Navy" autocomplete="off"></label>{% endif %}<label>Quantity<input name="quantity" type="number" min="1" max="{{ product.stock|int }}" value="1" required></label><button class="button primary full">Add to Bag</button></form>{% else %}<button class="button disabled full" disabled>Currently unavailable</button>{% endif %}
-    <a class="button ghost full product-whatsapp" data-product-whatsapp href="https://wa.me/{{ site.get('whatsapp','254757817361')|replace('+','')|replace(' ','') }}?text={{ ('Hello LUXHARI, I would like to ask about ' ~ product.name ~ ' priced at KSh ' ~ ('{:,.2f}'.format(product.price)))|urlencode }}" target="_blank" rel="noopener">WhatsApp LUXHARI · +254 757 817 361</a>
+  <div class="product-visual">{% if product.image %}{% if product.image.startswith('http') %}<img src="{{ product.image }}" alt="{{ product.name }}" fetchpriority="high">{% else %}<img src="{{ url_for('public.media', filename=product.image) }}" alt="{{ product.name }}" fetchpriority="high">{% endif %}{% else %}<div class="product-placeholder"><span>{{ product.category }}</span><strong>{{ product.name[0] }}</strong></div>{% endif %}</div>
+  <div class="product-info"><p class="eyebrow">{{ product.category }} / {{ product.product_type }}</p><h1>{{ product.name }}</h1><div class="price">{% if product.custom_order %}<small class="price-guide-label">GUIDE PRICE · </small>{% endif %}KSh {{ '{:,.2f}'.format(product.price) }}{% if product.unit_label != 'item' %}<span> / {{ product.unit_label }}</span>{% endif %}</div><p class="description">{{ product.description }}</p>
+    {% if product.sizes %}<p class="meta-line"><b>Size guide</b> {{ product.sizes }}</p>{% endif %}{% if product.colors %}<p class="meta-line"><b>Colour options</b> {{ product.colors }}</p>{% endif %}
+    <p class="meta-line"><b>Availability</b> {% if product.custom_order %}Enquiry-first · We confirm sourcing, specifications and lead time before accepting your order.{% elif product.stock > 0 %}{{ product.stock|round(0)|int }} {{ product.unit_label }} currently listed{% else %}Currently unavailable · Ask LUXHARI about restocking.{% endif %}</p>
+    <div class="product-choice-panel">
+      {% if product.sizes %}<label>Preferred size / measurements<input id="productSize" list="productSizeOptions" placeholder="Choose or enter a size" autocomplete="off"><datalist id="productSizeOptions">{% for choice in product.sizes.split('/') %}<option value="{{ choice.strip() }}">{% endfor %}</datalist></label>{% endif %}
+      {% if product.colors %}<label>Preferred colour<input id="productColor" list="productColorOptions" placeholder="Choose or enter a colour" autocomplete="off"><datalist id="productColorOptions">{% for choice in product.colors.split('/') %}<option value="{{ choice.strip() }}">{% endfor %}</datalist></label>{% endif %}
+      <label>Quantity<input id="productQuantity" type="number" min="1" {% if product.stock > 0 and not product.custom_order %}max="{{ product.stock|int }}"{% endif %} value="1"></label>
+    </div>
+    {% if product.custom_order or product.stock <= 0 %}<a class="button primary full" id="productEnquiryLink" href="https://wa.me/{{ site.get('whatsapp','254757817361')|replace('+','')|replace(' ','') }}" target="_blank" rel="noopener">Enquire about this piece on WhatsApp ↗</a>{% else %}<form method="post" action="{{ url_for('public.add_cart', product_id=product.id) }}" class="product-buy-form" id="productBuyForm"><input type="hidden" name="variant" id="productVariant"><label>Quantity to add<input name="quantity" type="number" min="1" max="{{ product.stock|int }}" value="1" required></label><button class="button primary full" type="submit">Add to Bag</button></form><a class="button ghost full product-whatsapp" id="productEnquiryLink" href="https://wa.me/{{ site.get('whatsapp','254757817361')|replace('+','')|replace(' ','') }}" target="_blank" rel="noopener">Ask a question on WhatsApp ↗</a>{% endif %}
     <button class="interest-button love" data-love="{{ product.id }}">♡ Save this piece <span>{{ product.loves }}</span></button>
   </div>
 </section>
+<script>
+(function(){
+  const link=document.getElementById('productEnquiryLink');
+  const size=document.getElementById('productSize');
+  const colour=document.getElementById('productColor');
+  const qty=document.getElementById('productQuantity');
+  const base='https://wa.me/{{ site.get('whatsapp','254757817361')|replace('+','')|replace(' ','') }}';
+  function details(){
+    const productName={{ product.name|tojson }};
+    const productPrice={{ product.price|tojson }};
+    const parts=['Hello LUXHARI, I would like to enquire about '+productName+'.','Guide price (please confirm): KSh '+Number(productPrice).toLocaleString('en-KE',{minimumFractionDigits:2,maximumFractionDigits:2})];
+    if(size&&size.value.trim())parts.push('Size / measurements: '+size.value.trim());
+    if(colour&&colour.value.trim())parts.push('Preferred colour: '+colour.value.trim());
+    if(qty&&qty.value)parts.push('Quantity: '+qty.value);
+    parts.push('Please confirm current availability, final price and lead time.');
+    return base+'?text='+encodeURIComponent(parts.join('\n'));
+  }
+  function refresh(){if(link)link.href=details();}
+  [size,colour,qty].filter(Boolean).forEach(el=>el.addEventListener('input',refresh));
+  refresh();
+  const buy=document.getElementById('productBuyForm');
+  if(buy)buy.addEventListener('submit',function(){
+    const values=[];if(size&&size.value.trim())values.push('Size: '+size.value.trim());if(colour&&colour.value.trim())values.push('Colour: '+colour.value.trim());
+    const hidden=document.getElementById('productVariant');if(hidden)hidden.value=values.join(' · ');
+    const buyQty=buy.querySelector('[name="quantity"]');if(qty&&buyQty)buyQty.value=qty.value||'1';
+  });
+})();
+</script>
 <section class="container related"><div class="section-head"><div><p class="eyebrow">MORE TO EXPLORE</p><h2>You may also like.</h2></div></div><div class="mini-grid">{% for p in related %}<a class="mini-card" href="{{ url_for('public.product', product_id=p.id) }}">{% if p.image %}{% if p.image.startswith('http') %}<img src="{{ p.image }}" alt="{{ p.name }}">{% else %}<img src="{{ url_for('public.media', filename=p.image) }}" alt="{{ p.name }}">{% endif %}{% else %}<div class="mini-placeholder">{{ p.name[0] }}</div>{% endif %}<h3>{{ p.name }}</h3><p>KSh {{ '{:,.2f}'.format(p.price) }}</p></a>{% endfor %}</div></section>
 {% endblock %}

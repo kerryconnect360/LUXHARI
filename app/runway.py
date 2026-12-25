@@ -10,7 +10,7 @@ from flask import url_for
 
 def runway_urls(_app=None) -> list[dict[str, str]]:
     """Return the built-in runway clip with device-specific video sources."""
-    version = "20261225-1"
+    version = "20261225-2"
     return [{
         "mobile": url_for("static", filename="runway/luxhari-runway-mobile-v1.mp4", v=version),
         "desktop": url_for("static", filename="runway/luxhari-runway-desktop-v1.mp4", v=version),

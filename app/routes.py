@@ -1,17 +1,22 @@
 import os
 import uuid
 import hmac
+import json
+import zipfile
+import shutil
+from io import BytesIO
+from datetime import datetime, date
 from functools import wraps
 from decimal import Decimal
 from flask import Blueprint, current_app, render_template, request, redirect, url_for, session, flash, send_from_directory, abort, jsonify, Response
 from werkzeug.utils import secure_filename
 from . import db
 from .models import Product, Order, OrderItem, Setting, SiteVisit, Advert, CustomerMessage, WebsiteLead
+from .catalogue_expansion import CATEGORIES, CATEGORY_PRESENTATION, CATEGORY_SEO
 
 public_bp = Blueprint('public', __name__)
 admin_bp = Blueprint('admin', __name__)
 
-CATEGORIES = ['School Uniforms', 'Suits & Tailoring', 'Beauty & Care', 'Clothing', 'Brands / Collections', 'Materials', 'On Model', 'Home & Living', 'Accessories', 'Inspiration']
 STATUSES = ['Pending', 'Payment initiated', 'Paid', 'Processing', 'Ready / Shipped', 'Completed', 'Cancelled']
 ALLOWED_EXT = {'jpg', 'jpeg', 'png', 'webp'}
 ALLOWED_AD_EXT = ALLOWED_EXT | {'mp4', 'webm'}
@@ -97,7 +102,10 @@ def home():
     selected = request.args.get('category', '').strip()
     query = Product.query.filter_by(archived=False).filter(Product.price > 0, Product.image.isnot(None), Product.image != '')
     enabled = [x.strip() for x in get_setting('categories_enabled', '').split(',') if x.strip()]
-    if selected and selected in CATEGORIES and selected != 'Inspiration' and selected in enabled:
+    if selected == 'Inspiration':
+        # Inspiration remains editorial only; never surface it as a purchasable catalogue.
+        query = query.filter(Product.id == -1)
+    elif selected and selected in CATEGORIES and selected in enabled:
         query = query.filter_by(category=selected)
     elif not selected:
         query = query.filter(Product.category != 'Inspiration')
@@ -132,7 +140,11 @@ def home():
         from .runway import runway_urls
         hero_video_urls = runway_urls(current_app)
     uniforms = Product.query.filter_by(category='School Uniforms', archived=False).filter(Product.price > 0, Product.image.isnot(None), Product.image != '').order_by(Product.featured.desc(), Product.created_at.desc()).limit(8).all()
-    return render_template('home.html', products=pagination.items, pagination=pagination, categories=CATEGORIES, selected=selected, ads=ads, hero_ads=hero_ads, hero_video_urls=hero_video_urls, uniforms=uniforms)
+    selected_meta = next((item for item in CATEGORY_PRESENTATION if item['name'] == selected), None)
+    page_title = (f"{selected} in Kenya | LUXHARI" if selected else 'LUXHARI Kenya | Luxury Fashion, Uniforms, Tailoring & Interiors')
+    page_description = CATEGORY_SEO.get(selected, 'LUXHARI Kenya — a considered house of Black-led fashion editorial, school uniforms, weddingwear, tailoring, fabrics, carpets, curtains, jewellery, footwear and beauty.')
+    page_keywords = ', '.join([selected, 'Kenya', 'Nairobi', 'LUXHARI', 'online shopping Kenya', 'WhatsApp orders'] if selected else ['LUXHARI', 'luxury fashion Kenya', 'school uniforms Kenya', 'wedding clothes Kenya', 'fabrics Kenya', 'curtains Kenya', 'carpets Kenya', 'watches Kenya', 'jewellery Kenya', 'website design Kenya'])
+    return render_template('home.html', products=pagination.items, pagination=pagination, categories=CATEGORIES, selected=selected, selected_meta=selected_meta, ads=ads, hero_ads=hero_ads, hero_video_urls=hero_video_urls, uniforms=uniforms, page_title=page_title, page_description=page_description, page_keywords=page_keywords)
 
 
 @public_bp.post('/message')
@@ -179,8 +191,10 @@ def robots():
 @public_bp.get('/sitemap.xml')
 def sitemap():
     from datetime import datetime
-    urls = [url_for('public.home', _external=True), url_for('public.about', _external=True)]
-    urls += [url_for('public.product', product_id=item.id, _external=True) for item in Product.query.filter_by(archived=False).filter(Product.price > 0, Product.image.isnot(None), Product.image != '').all()]
+    urls = [url_for('public.home', _external=True), url_for('public.about', _external=True), url_for('public.website_studio', _external=True)]
+    enabled_categories = [x.strip() for x in get_setting('categories_enabled', '').split(',') if x.strip()]
+    urls += [url_for('public.home', category=category, _external=True) for category in CATEGORIES if category in enabled_categories and category != 'Inspiration']
+    urls += [url_for('public.product', product_id=item.id, _external=True) for item in Product.query.filter_by(archived=False).filter(Product.price > 0, Product.image.isnot(None), Product.image != '', Product.category != 'Inspiration').all()]
     xml = '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
     for address in urls:
         xml += '<url><loc>' + address.replace('&', '&amp;') + '</loc></url>'
@@ -191,10 +205,13 @@ def sitemap():
 @public_bp.route('/product/<int:product_id>')
 def product(product_id):
     item = Product.query.get_or_404(product_id)
-    if item.archived or item.price <= 0 or not item.image:
+    if item.archived or item.price <= 0 or not item.image or item.category == 'Inspiration':
         abort(404)
-    related = Product.query.filter(Product.category == item.category, Product.id != item.id, Product.archived.is_(False)).order_by(Product.created_at.desc()).limit(4).all()
-    return render_template('product.html', product=item, related=related)
+    related = Product.query.filter(Product.category == item.category, Product.id != item.id, Product.archived.is_(False), Product.price > 0, Product.image.isnot(None), Product.image != '').order_by(Product.created_at.desc()).limit(4).all()
+    page_title = f"{item.name} | {item.category} in Kenya | LUXHARI"
+    page_description = (f"Explore {item.name} from LUXHARI Kenya. Enquire to confirm size, colour, materials, current availability and final price." if item.custom_order else (item.description or f"Explore {item.name} from LUXHARI Kenya."))[:300]
+    page_keywords = ', '.join([item.name, item.category, 'Kenya', 'Nairobi', 'LUXHARI', 'order on WhatsApp'])
+    return render_template('product.html', product=item, related=related, page_title=page_title, page_description=page_description, page_keywords=page_keywords)
 
 
 @public_bp.get('/api/runway-playlist')
@@ -378,6 +395,16 @@ def about():
     return render_template('about.html')
 
 
+@public_bp.get('/website-studio')
+def website_studio():
+    return render_template(
+        'website_studio.html',
+        page_title='Website Design & Development in Kenya | LUXHARI Digital Studio',
+        page_description='Explore considered website design and development in Kenya: business websites, online stores, school and institution platforms, directories, marketplaces and custom web applications.',
+        page_keywords='website design Kenya, website development Kenya, website designers Nairobi, web development Nairobi, ecommerce website Kenya, online shop development, school website Kenya, directory website development, custom web application Kenya',
+    )
+
+
 @admin_bp.after_request
 def admin_no_cache(response):
     response.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
@@ -456,8 +483,21 @@ def dashboard():
 @admin_bp.get('/products')
 @admin_required
 def products():
-    items = Product.query.order_by(Product.created_at.desc()).all()
-    return render_template('admin/products.html', products=items, categories=CATEGORIES)
+    query = Product.query
+    search = request.args.get('q', '').strip()
+    category = request.args.get('category', '').strip()
+    state = request.args.get('state', 'all').strip()
+    if search:
+        query = query.filter(Product.name.ilike(f'%{search}%'))
+    if category in CATEGORIES:
+        query = query.filter_by(category=category)
+    if state == 'active':
+        query = query.filter_by(archived=False)
+    elif state == 'archived':
+        query = query.filter_by(archived=True)
+    items = query.order_by(Product.created_at.desc(), Product.id.desc()).all()
+    review_count = Product.query.filter(Product.archived.is_(False)).filter((Product.image.is_(None)) | (Product.image == '') | (Product.price <= 0) | Product.custom_order.is_(True)).count()
+    return render_template('admin/products.html', products=items, categories=CATEGORIES, search=search, selected_category=category, state=state, review_count=review_count)
 
 
 @admin_bp.route('/products/new', methods=['GET', 'POST'])
@@ -508,6 +548,18 @@ def archive_product(product_id):
     item.archived = not item.archived
     db.session.commit()
     flash('Product visibility updated.', 'success')
+    return redirect(url_for('admin.products'))
+
+
+@admin_bp.post('/products/<int:product_id>/delete')
+@admin_required
+def delete_product(product_id):
+    item = Product.query.get_or_404(product_id)
+    # Orders retain their original product name and price snapshots; remove only the live FK.
+    OrderItem.query.filter_by(product_id=item.id).update({'product_id': None}, synchronize_session=False)
+    db.session.delete(item)
+    db.session.commit()
+    flash('Product permanently deleted. Historical order lines were preserved.', 'success')
     return redirect(url_for('admin.products'))
 
 
@@ -654,6 +706,177 @@ def delete_advert(advert_id):
     except OSError: pass
     db.session.delete(ad); db.session.commit(); flash('Advert removed.', 'success')
     return redirect(url_for('admin.advertising'))
+
+
+BACKUP_MODELS = [Setting, Product, Order, OrderItem, SiteVisit, Advert, CustomerMessage, WebsiteLead]
+
+
+def _backup_value(value):
+    if isinstance(value, (datetime, date)):
+        return value.isoformat()
+    return value
+
+
+def _backup_payload():
+    tables = {}
+    for model in BACKUP_MODELS:
+        records = []
+        for record in model.query.order_by(model.id.asc()).all():
+            records.append({column.name: _backup_value(getattr(record, column.name)) for column in model.__table__.columns})
+        tables[model.__tablename__] = records
+    return {
+        'format': 'luxhari-authority-backup',
+        'version': 1,
+        'created_at': datetime.utcnow().isoformat() + 'Z',
+        'tables': tables,
+    }
+
+
+@admin_bp.get('/backups')
+@admin_required
+def backups():
+    counts = {model.__tablename__: model.query.count() for model in BACKUP_MODELS}
+    upload_count = 0
+    upload_root = current_app.config['UPLOAD_FOLDER']
+    for _root, _dirs, files in os.walk(upload_root):
+        upload_count += len(files)
+    return render_template('admin/backups.html', counts=counts, upload_count=upload_count)
+
+
+@admin_bp.get('/backups/download')
+@admin_required
+def download_backup():
+    payload = _backup_payload()
+    archive = BytesIO()
+    upload_root = os.path.realpath(current_app.config['UPLOAD_FOLDER'])
+    with zipfile.ZipFile(archive, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
+        zf.writestr('database.json', json.dumps(payload, ensure_ascii=False, separators=(',', ':')))
+        zf.writestr('BACKUP-INFO.txt', 'LUXHARI Authority backup. Contains database records and uploaded media files. Keep this file private.\n')
+        for root, _dirs, files in os.walk(upload_root):
+            for filename in files:
+                full_path = os.path.join(root, filename)
+                relative = os.path.relpath(full_path, upload_root).replace(os.sep, '/')
+                if relative.startswith('../') or relative.startswith('/'):
+                    continue
+                zf.write(full_path, 'uploads/' + relative)
+    archive.seek(0)
+    stamp = datetime.utcnow().strftime('%Y%m%d-%H%M%S')
+    return current_app.response_class(
+        archive.getvalue(),
+        mimetype='application/zip',
+        headers={'Content-Disposition': f'attachment; filename="luxhari-authority-backup-{stamp}.zip"', 'Cache-Control': 'no-store'},
+    )
+
+
+@admin_bp.post('/backups/restore')
+@admin_required
+def restore_backup():
+    upload = request.files.get('backup_file')
+    if not upload or not upload.filename:
+        flash('Choose a LUXHARI backup ZIP first.', 'error')
+        return redirect(url_for('admin.backups'))
+    if request.form.get('confirm_text', '').strip() != 'RESTORE':
+        flash('For safety, type RESTORE exactly before replacing current catalogue and customer records.', 'error')
+        return redirect(url_for('admin.backups'))
+
+    try:
+        if request.content_length and request.content_length > 500 * 1024 * 1024:
+            raise ValueError('The backup exceeds the 500 MB restore limit.')
+        archive = zipfile.ZipFile(upload.stream, 'r')
+        if 'database.json' not in archive.namelist():
+            raise ValueError('This ZIP does not contain a LUXHARI database.json backup.')
+        payload = json.loads(archive.read('database.json').decode('utf-8'))
+        if payload.get('format') != 'luxhari-authority-backup' or payload.get('version') != 1:
+            raise ValueError('Unsupported backup format or version.')
+        expected = {model.__tablename__ for model in BACKUP_MODELS}
+        tables = payload.get('tables')
+        if not isinstance(tables, dict) or not expected.issubset(set(tables.keys())):
+            raise ValueError('The backup is missing one or more required LUXHARI tables.')
+
+        # Validate upload paths before touching the database. Only the uploads/ subtree is accepted.
+        media_members = []
+        total_media_bytes = 0
+        for info in archive.infolist():
+            if info.is_dir() or not info.filename.startswith('uploads/'):
+                continue
+            normalized = info.filename.replace('\\', '/')
+            parts = normalized.split('/')
+            if any(part in {'', '.', '..'} for part in parts) or normalized.startswith('/'):
+                raise ValueError('The backup contains an unsafe media path.')
+            # Guard against ZIP bombs and media payloads larger than the accepted backup size.
+            total_media_bytes += info.file_size
+            if info.file_size > 100 * 1024 * 1024 or total_media_bytes > 500 * 1024 * 1024:
+                raise ValueError('The backup contains media larger than the supported restore limit.')
+            media_members.append(info)
+
+        from sqlalchemy import Date, DateTime
+        insert_data = {}
+        for model in BACKUP_MODELS:
+            table = model.__table__
+            rows = tables.get(table.name, [])
+            if not isinstance(rows, list):
+                raise ValueError(f'Invalid table data for {table.name}.')
+            allowed = {column.name for column in table.columns}
+            cooked = []
+            for row in rows:
+                if not isinstance(row, dict) or not set(row.keys()).issubset(allowed):
+                    raise ValueError(f'Invalid record data in {table.name}.')
+                clean = dict(row)
+                for column in table.columns:
+                    value = clean.get(column.name)
+                    if value is None:
+                        continue
+                    if isinstance(column.type, DateTime) and isinstance(value, str):
+                        clean[column.name] = datetime.fromisoformat(value.replace('Z', '+00:00'))
+                    elif isinstance(column.type, Date) and isinstance(value, str):
+                        clean[column.name] = date.fromisoformat(value)
+                cooked.append(clean)
+            insert_data[table.name] = cooked
+
+        # Restore transactionally. Existing product and order data is replaced only after
+        # the owner explicitly selected a backup and typed RESTORE above.
+        connection = db.engine.connect()
+        transaction = connection.begin()
+        try:
+            for model in reversed(BACKUP_MODELS):
+                connection.execute(model.__table__.delete())
+            for model in BACKUP_MODELS:
+                rows = insert_data[model.__tablename__]
+                if rows:
+                    connection.execute(model.__table__.insert(), rows)
+            if connection.dialect.name == 'postgresql':
+                for model in BACKUP_MODELS:
+                    if 'id' in model.__table__.columns:
+                        table_name = model.__tablename__
+                        statement = (
+                            "SELECT setval(pg_get_serial_sequence('" + table_name + "', 'id'), "
+                            "COALESCE((SELECT MAX(id) FROM " + table_name + "), 1), true)"
+                        )
+                        connection.exec_driver_sql(statement)
+            transaction.commit()
+        except Exception:
+            transaction.rollback()
+            raise
+        finally:
+            connection.close()
+
+        # Media is additive: restore files without deleting newer uploads not present in the backup.
+        upload_root = os.path.realpath(current_app.config['UPLOAD_FOLDER'])
+        for info in media_members:
+            relative = info.filename[len('uploads/'):]
+            destination = os.path.realpath(os.path.join(upload_root, *relative.split('/')))
+            if os.path.commonpath([upload_root, destination]) != upload_root:
+                raise ValueError('A media file resolved outside the uploads directory.')
+            os.makedirs(os.path.dirname(destination), exist_ok=True)
+            with archive.open(info) as source, open(destination, 'wb') as target:
+                shutil.copyfileobj(source, target)
+
+        flash('Backup restored. Database records were replaced and backed-up media was restored; existing extra uploads were kept.', 'success')
+    except Exception as exc:
+        db.session.rollback()
+        current_app.logger.exception('LUXHARI backup restore failed')
+        flash(f'Restore failed: {exc}', 'error')
+    return redirect(url_for('admin.backups'))
 
 
 @admin_bp.route('/settings', methods=['GET', 'POST'])

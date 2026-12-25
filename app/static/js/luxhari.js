@@ -1,4 +1,14 @@
 (function(){
+  // Turn a failed remote photo into a calm visual surface rather than a broken-image icon.
+  document.querySelectorAll('img').forEach(img=>{
+    img.addEventListener('error',()=>{
+      img.classList.add('image-failed');
+      img.style.display='none';
+      const parent=img.closest('.drawer-category-photo,.tile-media,.uniform-photo,.product-visual,.mini-card,.campaign-card-image,.orbit-image,.admin-product-photo');
+      if(parent)parent.classList.add('image-missing');
+    },{once:true});
+  });
+
   const drawer=document.getElementById('drawer'),scrim=document.getElementById('scrim');
   function openDrawer(){drawer?.classList.add('open');scrim?.classList.add('open')}
   function closeDrawer(){drawer?.classList.remove('open');scrim?.classList.remove('open')}

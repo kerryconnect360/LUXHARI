@@ -1,7 +1,7 @@
 import os
 import hashlib
 from datetime import timedelta
-from flask import Flask
+from flask import Flask, request
 from flask_sqlalchemy import SQLAlchemy
 from dotenv import load_dotenv
 
@@ -32,7 +32,15 @@ def create_app():
     app.config['SQLALCHEMY_DATABASE_URI'] = database_url or 'sqlite:///' + os.path.join(app.instance_path, 'luxhari.db')
     app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
     app.config['UPLOAD_FOLDER'] = os.path.abspath(os.path.join(app.root_path, '..', 'uploads'))
+    # Keep normal image/video uploads capped at the original 100 MB. Only the
+    # authenticated backup-restore endpoint accepts larger ZIP archives.
     app.config['MAX_CONTENT_LENGTH'] = 100 * 1024 * 1024
+
+    @app.before_request
+    def set_request_upload_limit():
+        # Flask 3.1 supports a per-request limit. Backup archives may be larger,
+        # but the larger limit is not inherited by ordinary storefront uploads.
+        request.max_content_length = (500 if request.endpoint == 'admin.restore_backup' else 100) * 1024 * 1024
 
     db.init_app(app)
 
@@ -97,7 +105,7 @@ def create_app():
             'payment_instructions': 'Make your payment using the details shown below, then enter your payment reference.',
             'payment_image': '',
             'logo': '',
-            'categories_enabled': 'School Uniforms,Suits & Tailoring,Beauty & Care,Clothing,Brands / Collections,Materials,On Model,Home & Living,Accessories,Inspiration',
+            "categories_enabled": "School Uniforms,School Uniform Materials,Women\'s Fashion,Men\'s Fashion,Wedding & Occasion,Suits & Tailoring,Clothing,Brands / Collections,Materials,Home & Living,Carpets & Rugs,Curtains & Blinds,Accessories,Watches & Jewellery,Bags & Accessories,Footwear,Beauty & Care,On Model,Inspiration",
         }
         for key, value in defaults.items():
             if not Setting.query.filter_by(key=key).first():
@@ -108,13 +116,18 @@ def create_app():
         category_setting = Setting.query.filter_by(key='categories_enabled').first()
         if category_setting:
             current_categories = [x.strip() for x in category_setting.value.split(',') if x.strip()]
-            for new_category in ['School Uniforms', 'Suits & Tailoring', 'Beauty & Care']:
-                if new_category not in current_categories: current_categories.insert(0, new_category)
+            from .catalogue_expansion import CATEGORIES
+            for new_category in CATEGORIES:
+                if new_category not in current_categories:
+                    current_categories.append(new_category)
             category_setting.value = ','.join(current_categories)
         # Never seed fictitious stock or prices during a production restart. Existing catalogue rows remain untouched.
         # Refresh only the known generated starter-photo pool; owner-uploaded photos are excluded by the seeder.
         from .seed_catalog import refresh_starter_model_images
         refresh_starter_model_images()
+        from .catalogue_expansion import ensure_expanded_catalogue, quarantine_unreviewed_seed_products
+        quarantine_unreviewed_seed_products()
+        ensure_expanded_catalogue()
         from .models import Advert
         # Campaigns are owner-managed; never inject placeholder advertising into production.
         db.session.commit()
@@ -125,6 +138,8 @@ def create_app():
         settings = {s.key: s.value for s in Setting.query.all()}
         enabled = [x.strip() for x in settings.get('categories_enabled', '').split(',') if x.strip()]
         from .models import CustomerMessage, WebsiteLead
-        return {'site': settings, 'enabled_categories': enabled, 'unread_message_count': CustomerMessage.query.filter_by(status='New').count(), 'website_lead_count': WebsiteLead.query.count()}
+        from .catalogue_expansion import CATEGORY_PRESENTATION
+        category_cards = [item for item in CATEGORY_PRESENTATION if item['name'] in enabled]
+        return {'site': settings, 'enabled_categories': enabled, 'category_cards': category_cards, 'unread_message_count': CustomerMessage.query.filter_by(status='New').count(), 'website_lead_count': WebsiteLead.query.count()}
 
     return app

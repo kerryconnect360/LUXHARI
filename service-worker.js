@@ -1,7 +1,7 @@
-const CACHE = 'luxhari-public-v10';
+const CACHE = 'luxhari-public-v12';
 const STATIC = [
-  '/', '/manifest.json', '/static/css/luxhari.css?v=20261225-1',
-  '/static/js/luxhari.js?v=20261225-1', '/static/icons/luxhari-192.png'
+  '/', '/manifest.json', '/static/css/luxhari.css?v=20261225-collections-3',
+  '/static/js/luxhari.js?v=20261225-collections-3', '/static/icons/luxhari-192.png'
 ];
 
 self.addEventListener('install', event => {
