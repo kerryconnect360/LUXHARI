@@ -3,8 +3,7 @@
 <section class="atelier-hero" aria-label="LUXHARI fashion house">
   <div class="atelier-hero-visual">
     <div class="hero-oval-frame">
-      <video class="hero-runway-video" id="luxhariRunwayFilm" autoplay muted playsinline preload="metadata" aria-label="LUXHARI runway film featuring African fashion models">
-      </video>
+      <video class="hero-runway-video" id="luxhariRunwayFilm" muted playsinline webkit-playsinline preload="none" poster="{{ url_for('static', filename='runway/luxhari-runway-poster-v1.webp', v='20261225-1') }}" aria-label="LUXHARI runway film featuring African fashion models. Tap to play when data saver is enabled."></video>
       <span class="hero-film-status">LUXHARI RUNWAY · IN MOTION</span>
       <span class="hero-oval-shade"></span>
       <span class="hero-oval-mark">L / 01</span>
@@ -68,48 +67,143 @@
 
 <section class="closing-editorial"><div class="container closing-grid"><p class="eyebrow">THE LUXHARI STANDARD</p><h2>Made for the<br><em>lasting impression.</em></h2><div><p>From school essentials to refined tailoring, expressive materials and beauty — discover a world shaped by detail.</p><a class="text-gold-link" href="https://wa.me/254757817361?text=Hello%20LUXHARI%2C%20I%20would%20like%20to%20make%20an%20enquiry." target="_blank" rel="noopener">Speak with our team ↗</a></div></div></section>
 <script>
-(function(){
-  const film=document.getElementById('luxhariRunwayFilm');
-  if(!film)return;
-  let clips={{ hero_video_urls|tojson }};
-  let current=0;
-  let failed=0;
-  const status=document.querySelector('.hero-film-status');
-  film.muted=true;
-  film.playsInline=true;
-  function setStatus(value){if(status)status.textContent=value;}
-  function playCurrent(){
-    if(!clips.length){setStatus('RUNWAY FILM · PREPARING LOCAL VIDEO');return;}
-    film.src=clips[current];
-    film.load();
-    const attempt=film.play();
-    if(attempt&&attempt.catch)attempt.catch(()=>setStatus('TAP TO PLAY THE RUNWAY FILM'));
+(function () {
+  const film = document.getElementById('luxhariRunwayFilm');
+  if (!film) return;
+
+  const clips = {{ hero_video_urls|tojson }};
+  const status = document.querySelector('.hero-film-status');
+  const frame = film.closest('.hero-oval-frame');
+  const network = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+  const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const dataSaver = Boolean(network && (network.saveData || ['slow-2g', '2g'].includes(network.effectiveType)));
+  const mobileScreen = window.matchMedia ? window.matchMedia('(max-width: 900px)').matches : window.innerWidth <= 900;
+
+  let current = 0;
+  let visible = false;
+  let failed = false;
+  let userOptedIntoPlayback = false;
+
+  function setStatus(message) {
+    if (status) status.textContent = message;
   }
-  function nextClip(){
-    if(!clips.length)return;
-    current=(current+1)%clips.length;
-    failed=0;
-    playCurrent();
+
+  function sourceFor(clip) {
+    if (typeof clip === 'string') return clip;
+    if (!clip || typeof clip !== 'object') return '';
+    return mobileScreen ? (clip.mobile || clip.desktop || '') : (clip.desktop || clip.mobile || '');
   }
-  function refreshPlaylist(){
-    fetch('/api/runway-playlist',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(data=>{
-      if(data&&Array.isArray(data.videos)&&data.videos.length){
-        const changed=data.videos.join('|')!==clips.join('|');
-        clips=data.videos;
-        if(changed||!film.currentSrc){current=0;playCurrent();}
-      }else setTimeout(refreshPlaylist,12000);
-    }).catch(()=>setTimeout(refreshPlaylist,12000));
+
+  function playCurrent(userRequested) {
+    if (userRequested) userOptedIntoPlayback = true;
+    if (!clips.length) {
+      setStatus('LUXHARI RUNWAY · FILM UNAVAILABLE');
+      return;
+    }
+
+    const clip = clips[current];
+    const source = sourceFor(clip);
+    if (!source) {
+      setStatus('LUXHARI RUNWAY · FILM UNAVAILABLE');
+      return;
+    }
+
+    if (clip && typeof clip === 'object' && clip.poster) {
+      film.poster = clip.poster;
+    }
+
+    const existingSource = film.getAttribute('src') || '';
+    if (existingSource !== source) {
+      film.setAttribute('src', source);
+      film.load();
+    }
+
+    const mayAutoplay = userRequested || (visible && document.visibilityState === 'visible' && (userOptedIntoPlayback || (!dataSaver && !reducedMotion)));
+    if (!mayAutoplay) {
+      film.pause();
+      setStatus(dataSaver ? 'DATA SAVER · TAP TO PLAY' : (reducedMotion ? 'RUNWAY FILM · TAP TO PLAY' : 'LUXHARI RUNWAY · READY'));
+      return;
+    }
+
+    const attempt = film.play();
+    if (attempt && typeof attempt.then === 'function') {
+      attempt.then(() => setStatus('LUXHARI RUNWAY · IN MOTION'))
+        .catch(() => setStatus('TAP TO PLAY THE RUNWAY FILM'));
+    }
   }
-  film.addEventListener('ended',nextClip);
-  film.addEventListener('error',()=>{
-    failed++;
-    if(clips.length>1&&failed<clips.length){nextClip();return;}
-    setStatus('RUNWAY FILM · RETRYING LOCAL CACHE');
-    setTimeout(refreshPlaylist,5000);
+
+  function syncPlayback() {
+    const pageVisible = document.visibilityState === 'visible';
+    if (visible && pageVisible && (userOptedIntoPlayback || (!dataSaver && !reducedMotion))) {
+      playCurrent(false);
+    } else {
+      film.pause();
+      if (dataSaver) setStatus('DATA SAVER · TAP TO PLAY');
+      else if (reducedMotion) setStatus('RUNWAY FILM · TAP TO PLAY');
+    }
+  }
+
+  film.addEventListener('ended', function () {
+    if (!clips.length) return;
+    current = (current + 1) % clips.length;
+    if (sourceFor(clips[current]) === (film.getAttribute('src') || '')) {
+      try { film.currentTime = 0; } catch (error) {}
+    }
+    playCurrent(false);
   });
-  film.addEventListener('loadeddata',()=>{failed=0;setStatus('LUXHARI RUNWAY · IN MOTION');});
-  if(clips.length){playCurrent();}
-  else {setStatus('RUNWAY FILM · PREPARING LOCAL VIDEO');setTimeout(refreshPlaylist,9000);}
+
+  film.addEventListener('loadeddata', function () {
+    failed = false;
+    if (!film.paused) setStatus('LUXHARI RUNWAY · IN MOTION');
+  });
+
+  film.addEventListener('error', function () {
+    if (failed) return;
+    failed = true;
+    if (clips.length > 1) {
+      current = (current + 1) % clips.length;
+      failed = false;
+      playCurrent(false);
+    } else {
+      film.pause();
+      setStatus('RUNWAY FILM · POSTER RETAINED · TAP TO RETRY');
+    }
+  });
+
+  // A tap is the intentional fallback for data-saver, reduced-motion or blocked autoplay.
+  film.addEventListener('click', function () {
+    if (film.paused || failed) {
+      if (failed) {
+        film.removeAttribute('src');
+        film.load();
+      }
+      failed = false;
+      playCurrent(true);
+    }
+  });
+
+  // Pause off-screen to save data and battery, then resume the same playback position.
+  if ('IntersectionObserver' in window && frame) {
+    const observer = new IntersectionObserver(function (entries) {
+      visible = entries.some(entry => entry.isIntersecting && entry.intersectionRatio >= 0.2);
+      syncPlayback();
+    }, { threshold: [0, 0.2, 0.5] });
+    observer.observe(frame);
+  } else {
+    visible = true;
+  }
+
+  document.addEventListener('visibilitychange', syncPlayback);
+  window.addEventListener('pagehide', function () { film.pause(); });
+  window.addEventListener('pageshow', syncPlayback);
+
+  if (clips.length) {
+    setStatus(dataSaver ? 'DATA SAVER · TAP TO PLAY' : 'LUXHARI RUNWAY · READY');
+    // Do not set src until the oval is on screen: only the small poster is needed first.
+    if (!('IntersectionObserver' in window)) syncPlayback();
+  } else {
+    setStatus('LUXHARI RUNWAY · FILM UNAVAILABLE');
+  }
 })();
 </script>
 {% endblock %}

@@ -65,6 +65,15 @@ def advert_is_scheduled(ad, now):
     return (start is None or start <= now) and (end is None or end >= now)
 
 
+@public_bp.after_app_request
+def cache_bundled_runway_assets(response):
+    # Versioned static runway files are safe to keep in the browser HTTP cache.
+    # The service worker deliberately bypasses video bytes so Range requests work normally.
+    if request.path.startswith('/static/runway/'):
+        response.headers['Cache-Control'] = 'public, max-age=31536000, immutable'
+    return response
+
+
 @public_bp.before_app_request
 def count_storefront_visit():
     if request.path.startswith('/admin') or request.path.startswith('/static') or request.path.startswith('/media'):
@@ -100,8 +109,25 @@ def home():
     # Only real uploaded video campaigns are allowed in the first-screen runway.
     # Multiple active clips play sequentially; still-image adverts never become slides.
     hero_ads = [ad for ad in Advert.query.filter_by(active=True, media_type='video', runway=True).order_by(Advert.sort_order.asc(), Advert.created_at.desc()).all() if advert_is_scheduled(ad, now)]
-    if hero_ads:
-        hero_video_urls = [a.media_file if a.media_file.startswith('http') else url_for('public.media', filename=a.media_file) for a in hero_ads]
+    # Only serve compact, owner-uploaded local runway clips. Older external or oversized
+    # videos remain in Authority, but cannot silently make the storefront download tens
+    # of megabytes on a phone. The bundled responsive film is the safe default.
+    eligible_hero_ads = []
+    upload_root = os.path.realpath(current_app.config['UPLOAD_FOLDER'])
+    for ad in hero_ads:
+        media_file = (ad.media_file or '').strip()
+        if not media_file or media_file.startswith(('http://', 'https://')):
+            continue
+        media_path = os.path.realpath(os.path.join(upload_root, media_file))
+        try:
+            if os.path.commonpath([upload_root, media_path]) != upload_root:
+                continue
+            if os.path.getsize(media_path) <= 4 * 1024 * 1024:
+                eligible_hero_ads.append(ad)
+        except (OSError, ValueError):
+            continue
+    if eligible_hero_ads:
+        hero_video_urls = [url_for('public.media', filename=a.media_file) for a in eligible_hero_ads]
     else:
         from .runway import runway_urls
         hero_video_urls = runway_urls(current_app)

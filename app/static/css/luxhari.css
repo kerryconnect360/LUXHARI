@@ -32,7 +32,7 @@ body{background:#111315;color:#f2eee7} .page-shell{overflow:hidden}.lux-header{p
 .atelier-hero .hero-copy{margin:24px 0 28px}
 @media(max-width:900px){.atelier-hero{grid-template-columns:1fr;gap:24px;padding:34px 6vw 48px;min-height:0}.atelier-hero-visual{height:auto;min-height:0;order:0;padding:4px 0 12px}.hero-oval-frame{height:clamp(390px,112vw,540px);width:min(76vw,360px);margin:auto}.hero-media-caption{left:5%;bottom:0}.atelier-hero-copy{order:1;padding:28px 1vw 8px;max-width:none}.atelier-hero .hero-kicker{margin-top:18px}.atelier-hero h1{font-size:clamp(60px,13vw,92px)}.atelier-hero .hero-copy{margin:18px 0 24px}.hero-footnote{margin-top:30px}}
 @media(max-width:430px){.atelier-hero{padding:24px 20px 38px}.hero-oval-frame{height:420px;width:min(78vw,310px)}.hero-media-caption{left:2%;bottom:-4px}.hero-media-caption b{font-size:19px}.atelier-hero-copy{padding-top:26px}}
-@media(prefers-reduced-motion:reduce){.hero-runway-video{display:none}}
+@media(prefers-reduced-motion:reduce){.hero-runway-video{display:block!important}}
 /* Real runway film states: no still-image slideshow fallback. */
 .hero-film-status{position:absolute;z-index:6;left:50%;bottom:10%;transform:translateX(-50%);white-space:nowrap;padding:8px 12px;border:1px solid rgba(199,165,106,.48);background:rgba(12,14,15,.58);color:#e8ddc9;font-size:7px;letter-spacing:.18em;backdrop-filter:blur(8px)}
 .hero-film-awaiting{position:absolute;inset:9px;border-radius:inherit;background:radial-gradient(ellipse at 50% 38%,#303438,#111315 72%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:13px;color:#d9c69f;letter-spacing:.2em;font-size:9px;text-align:center}
@@ -76,3 +76,6 @@ body{background:#0d1723;color:#f2eee7}
 .transition-zoom .orbit-image,.transition-zoom .campaign-card-image{animation:luxhariSlowZoom 1.2s ease both}
 .transition-rise .orbit-copy,.transition-rise .campaign-card-copy{animation:luxhariRise .8s ease both}
 @media(prefers-reduced-motion:reduce){.transition-fade .orbit-image,.transition-fade .campaign-card-image,.transition-zoom .orbit-image,.transition-zoom .campaign-card-image,.transition-rise .orbit-copy,.transition-rise .campaign-card-copy{animation:none}}
+
+/* Bundled runway: keep the elegant poster visible until a permitted playback begins. */
+.hero-runway-video{cursor:pointer}

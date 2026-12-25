@@ -1,21 +1,24 @@
-LUXHARI RUNWAY FILM ASSETS
+LUXHARI bundled runway media
+============================
 
-The storefront automatically attempts to cache these free-to-use Pexels video clips
-into the application's uploads folder on first homepage request. No manual download
-or Advert Studio upload is required for the built-in first-screen runway.
+Default runway film: supplied by the site owner (9511837-uhd_2160_4096_25fps.mp4).
+The original 4K upload is intentionally not shipped to public visitors.
 
-1) cottonbro studio — Models walking down the runway while carrying woven baskets
-   https://www.pexels.com/video/models-walking-down-the-runway-while-carrying-woven-baskets-on-their-head-9511837/
-   Pexels marks this video as free to use. Portrait 2160 x 4096, 28 seconds.
+Bundled assets in app/static/runway/:
+- luxhari-runway-mobile-v1.mp4: 540 x 1024, 20 fps, approximately 2.34 MB.
+- luxhari-runway-desktop-v1.mp4: 720 x 1366, 25 fps, approximately 5.01 MB.
+- luxhari-runway-poster-v1.webp: 540 x 1024, approximately 33 KB.
 
-2) cottonbro studio — Models walking down the runway
-   https://www.pexels.com/video/models-walking-down-the-runway-while-carrying-woven-baskets-on-their-head-9511845/
-   Pexels marks this video as free to use; it is the second clip in the rotating runway playlist.
+The homepage chooses one MP4 variant based on screen width. It requests the MP4 only
+when the oval enters the viewport, pauses playback when the visitor scrolls away or
+hides the tab, and resumes the same position when the visitor returns. Data-saver and
+reduced-motion preferences leave the poster visible until the visitor taps the oval.
 
-The runway player uses real MP4 footage, not image slides. It plays the clips in
-sequence and repeats. If the server cannot reach Pexels, it retries on the next
-homepage request and uses the provider download URL as a temporary streaming source.
+The MP4 files use versioned URLs and immutable HTTP caching. The service worker bypasses
+these video requests so normal browser HTTP caching and byte-range playback can work.
+Only one quality is requested by a visitor; mobile and desktop files are not both loaded.
 
-The model and uniform starter photo pools use Pexels photo assets. They are
-illustrative editorial/catalogue photography and should be replaced with LUXHARI's
-actual product photographs as real inventory is confirmed.
+Admin-managed runway clips continue to override the bundled default playlist only when
+they are local uploads of 4 MiB or less. Oversized or externally hosted legacy clips stay
+in Authority but are not sent to storefront visitors, preventing them from bypassing the
+mobile data optimisation. Admin uploads are not automatically transcoded.

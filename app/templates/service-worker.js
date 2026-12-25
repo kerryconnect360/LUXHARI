@@ -1,7 +1,7 @@
-const CACHE = 'luxhari-public-v9';
+const CACHE = 'luxhari-public-v10';
 const STATIC = [
-  '/', '/manifest.json', '/static/css/luxhari.css?v=20261224-9',
-  '/static/js/luxhari.js?v=20261224-9', '/static/icons/luxhari-192.png'
+  '/', '/manifest.json', '/static/css/luxhari.css?v=20261225-1',
+  '/static/js/luxhari.js?v=20261225-1', '/static/icons/luxhari-192.png'
 ];
 
 self.addEventListener('install', event => {
@@ -21,6 +21,8 @@ self.addEventListener('fetch', event => {
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin || isPrivate(url.pathname) || url.pathname === '/service-worker.js') return;
+  // Let the browser's HTTP cache handle MP4 Range requests; don't put video binaries in Cache Storage.
+  if (url.pathname.startsWith('/static/runway/')) return;
 
   // Always ask the server for HTML first: never pin an old homepage after a deploy.
   if (request.mode === 'navigate') {
